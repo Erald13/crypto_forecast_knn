@@ -108,6 +108,10 @@ jobs:
             "platforms;android-35" "build-tools;35.0.0"
           test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           ls "$SDK_ROOT/platforms"
+          # Buildozer looks for sdkmanager in the old tools/bin location
+          mkdir -p "$SDK_ROOT/tools/bin"
+          printf '#!/bin/sh\nexec "%s/cmdline-tools/latest/bin/sdkmanager" --sdk_root="%s" "$@"\n' "$SDK_ROOT" "$SDK_ROOT" > "$SDK_ROOT/tools/bin/sdkmanager"
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
       - name: Build debug APK
         if: env.BUILD_TYPE == 'debug'

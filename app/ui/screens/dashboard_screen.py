@@ -358,7 +358,7 @@ class DashboardScreen(Screen):
         if forecast is None:
             title = f"{name} · no forecast yet"
         else:
-            title = f"{coin_title(self.focus_symbol)} · 15-hour projection"
+            title = f"{coin_title(self.focus_symbol)} · 50-hour projection"
         self.chart_panel.show_forecast(title, forecast)
 
         for symbol, card in self.cards.items():

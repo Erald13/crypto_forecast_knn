@@ -1,14 +1,15 @@
-"""k-NN analog forecasting: 100 candles of Close + RSI14 -> next 60 closes."""
+"""k-NN analog forecasting: 500 candles of Close + RSI14 -> next 200 closes."""
 import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
-SEQ_LEN, HORIZON, RSI_PERIOD = 100, 60, 14
+SEQ_LEN, HORIZON, RSI_PERIOD = 500, 200, 14
+CHUNK = 4096                     # windows processed at once, limits memory on the phone
 K_CHOICES = [20, 50, 100]
 RSI_WEIGHT = 0.5                 # 0 = price only, 1 = RSI only
 QUANTILES = [0.10, 0.50, 0.90]   # lower limit, median, upper limit
 MIN_GAP = 30                     # candles between neighbors, avoids near-duplicates
-BACKTEST_STEP = 60               # smallest gap between test forecasts (no overlapping futures)
+BACKTEST_STEP = 200              # smallest gap between test forecasts (no overlapping futures)
 MAX_TESTS = 100                  # per stretch, keeps the phone responsive on 15m data
 
 
@@ -33,17 +34,25 @@ class AnalogKNN:
         price = sliding_window_view(log_close, SEQ_LEN)
         self.ends = np.arange(SEQ_LEN - 1, len(df))
         # Volatility scaling lets calm and wild periods be compared by shape
-        self.vol = np.diff(price, axis=1).std(axis=1) + 1e-8
-        self.price = ((price - price[:, -1:]) /
-                      (self.vol[:, None] * np.sqrt(SEQ_LEN))).astype(np.float32)
-        rsi = df["rsi14"].to_numpy(float) / 100
-        self.rsi = sliding_window_view(rsi, SEQ_LEN).astype(np.float32)
+        self.vol = np.empty(len(price))
+        self.price = np.empty(price.shape, dtype=np.float32)
+        for i in range(0, len(price), CHUNK):
+            block = price[i:i + CHUNK]
+            vol = np.diff(block, axis=1).std(axis=1) + 1e-8
+            self.vol[i:i + CHUNK] = vol
+            self.price[i:i + CHUNK] = ((block - block[:, -1:]) /
+                                       (vol[:, None] * np.sqrt(SEQ_LEN)))
+        rsi = (df["rsi14"].to_numpy(float) / 100).astype(np.float32)
+        self.rsi = sliding_window_view(rsi, SEQ_LEN)      # a view, no copy
 
-        # Scaled future path of every window whose 60 candles are known
+        # Scaled future path of every window whose 200 candles are known
         n_known = len(df) - SEQ_LEN - HORIZON + 1
         future = sliding_window_view(log_close, HORIZON)[SEQ_LEN:]
         base = log_close[self.ends[:n_known]]
-        self.future = (future - base[:, None]) / self.vol[:n_known, None]
+        self.future = np.empty((n_known, HORIZON), dtype=np.float32)
+        for i in range(0, n_known, CHUNK):
+            j = min(i + CHUNK, n_known)
+            self.future[i:j] = (future[i:j] - base[i:j, None]) / self.vol[i:j, None]
 
     def neighbors(self, end, k):
         """The search runs once per `end`; smaller k values reuse its first picks."""
@@ -55,8 +64,11 @@ class AnalogKNN:
         q = end - (SEQ_LEN - 1)
         # Only windows whose full future had already happened at time `end`
         n = q - HORIZON + 1
-        d_price = ((self.price[:n] - self.price[q]) ** 2).mean(axis=1)
-        d_rsi = ((self.rsi[:n] - self.rsi[q]) ** 2).mean(axis=1)
+        d_price, d_rsi = np.empty(n), np.empty(n)
+        for i in range(0, n, CHUNK):
+            j = min(i + CHUNK, n)
+            d_price[i:j] = ((self.price[i:j] - self.price[q]) ** 2).mean(axis=1)
+            d_rsi[i:j] = ((self.rsi[i:j] - self.rsi[q]) ** 2).mean(axis=1)
         dist = ((1 - RSI_WEIGHT) * d_price / d_price.mean()
                 + RSI_WEIGHT * d_rsi / d_rsi.mean())
 

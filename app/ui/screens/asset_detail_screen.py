@@ -86,7 +86,7 @@ class AssetDetailScreen(Screen):
         self.content.add_widget(self._hero(pair_label(symbol), attrs))
 
         panel = ChartPanel(on_expand=lambda: self._expand())
-        panel.show_forecast(f"{name} · 15-hour projection (15m bars)", forecast)
+        panel.show_forecast(f"{name} · 50-hour projection (15m bars)", forecast)
         self.content.add_widget(panel)
 
         self.content.add_widget(make_label("Key metrics", font_size=sp(16), bold=True,
@@ -123,12 +123,12 @@ class AssetDetailScreen(Screen):
                                    bold=True, height_dp=42))
 
         row = BoxLayout(size_hint_y=None, height=dp(28), spacing=dp(10))
-        tag = Tag(f"15h {fmt_pct(pct)}", fill=tint(colour, 0.16), text_color=colour,
+        tag = Tag(f"50h {fmt_pct(pct)}", fill=tint(colour, 0.16), text_color=colour,
                   font_size=sp(13), radius_dp=14, height_dp=28)
         tag.size_hint_x = None
         tag.width = dp(116)
         row.add_widget(tag)
-        row.add_widget(make_label(f"15h median {fmt_price(attrs.get('expected_price'))}",
+        row.add_widget(make_label(f"50h median {fmt_price(attrs.get('expected_price'))}",
                                   font_size=sp(13), color=TEXT, height_dp=28))
         card.add_widget(row)
         return card
@@ -140,7 +140,7 @@ class AssetDetailScreen(Screen):
         pct = attrs.get("pct_change")
         tiles = [
             ("Current price", fmt_price(attrs.get("last_price")), TEXT),
-            ("15h median", fmt_price(attrs.get("expected_price")), change_color(pct)),
+            ("50h median", fmt_price(attrs.get("expected_price")), change_color(pct)),
             ("Projected change", fmt_pct(pct), change_color(pct)),
             ("Last 15m bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
             ("Neighbors (k)", str(attrs.get("k")), TEXT),
@@ -164,8 +164,8 @@ class AssetDetailScreen(Screen):
             f"Median forecast error {test['mape']:.2f}%, against {test['naive_mape']:.2f}% "
             "if the price stays the same.",
             f"Actual price inside the limits {test['coverage']:.1f}% of the time (ideal 80%).",
-            f"Direction correct at +60 candles: {test['direction']:.1f}%.",
-            f"k-NN analogs, k={attrs['k']}, on 100 candles of close and RSI14. "
+            f"Direction correct at +200 candles: {test['direction']:.1f}%.",
+            f"k-NN analogs, k={attrs['k']}, on 500 candles of close and RSI14. "
             f"Data source: {attrs['data_source']}.",
         ):
             card.add_widget(make_paragraph(text, font_size=sp(13), color=MUTED))

@@ -291,11 +291,11 @@ class ForecastCard(BoxLayout):
         pct = a.get("pct_change")
         colour = change_color(pct)
         count_up(self.price_label, a.get("last_price"), fmt_price)
-        self.change_tag.text = f"15h {fmt_pct(pct)}"
+        self.change_tag.text = f"50h {fmt_pct(pct)}"
         self.change_tag.set_fill(tint(colour, 0.16), text_color=colour)
 
         # The forecast may carry extra history for the expanded chart;
-        # the card sparkline shows only the last 25 hours.
+        # the card sparkline shows only the last 125 hours.
         recent = a["recent_series"]["close"].tolist()[-PREVIEW_HISTORY_BARS:]
         projection = forecast["predicted_close"].tolist()
         self.sparkline.set_values(recent, projection)

@@ -1,5 +1,5 @@
 """
-15-hour (60 x 15m) forecast from the k-NN analog method in knn.py.
+50-hour (200 x 15m) forecast from the k-NN analog method in knn.py.
 
 k is chosen on the 70-85% stretch of history and the metrics are measured on the
 last 15%. forecast() returns columns timestamp, predicted_close (median), lower
@@ -11,8 +11,8 @@ from app.data.cleaner import clean_ohlcv
 from app.forecasting.knn import (BACKTEST_STEP, HORIZON, K_CHOICES, MAX_TESTS,
                                  AnalogKNN, add_rsi, evaluate)
 
-MIN_ROWS = 10000                 # about 104 days of 15m candles
-CHART_HISTORY_BARS = 180
+MIN_ROWS = 20000                 # about 208 days of 15m candles
+CHART_HISTORY_BARS = 1000
 
 
 class Forecaster:

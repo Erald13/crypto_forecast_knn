@@ -16,7 +16,7 @@ def frame(n):
 
 class KnnForecastTests(unittest.TestCase):
     def test_forecast_shape_and_order(self):
-        out = Forecaster().forecast(frame(12000), "TEST")
+        out = Forecaster().forecast(frame(22000), "TEST")
         self.assertEqual(len(out), HORIZON)
         self.assertTrue((out["lower"] <= out["predicted_close"]).all())
         self.assertTrue((out["predicted_close"] <= out["upper"]).all())

@@ -93,9 +93,6 @@ jobs:
       # Buildozer's SDK bootstrap can finish without installing platform 35
       # (the build then fails with "Requested API target 35 is not available").
       # Install it explicitly with the SDK tools preinstalled on the runner.
-      - name: Remove partial numpy build
-        run: rm -rf .buildozer/android/platform/build-arm64-v8a/build/other_builds/numpy
-
       - name: Ensure Android SDK for Buildozer
         run: |
           set -euo pipefail
@@ -108,14 +105,19 @@ jobs:
             "platforms;android-35" "build-tools;35.0.0"
           test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           ls "$SDK_ROOT/platforms"
-          # Buildozer looks for sdkmanager in the old tools/bin location
-          mkdir -p "$SDK_ROOT/tools/bin"
-          printf '#!/bin/sh\nexec "%s/cmdline-tools/latest/bin/sdkmanager" --sdk_root="%s" "$@"\n' "$SDK_ROOT" "$SDK_ROOT" > "$SDK_ROOT/tools/bin/sdkmanager"
-          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
-      - name: Build debug APK
-        if: env.BUILD_TYPE == 'debug'
-        run: buildozer -v android debug
+          # Buildozer looks for tools/bin/sdkmanager and reads "build-tools;X" from
+          # --list. Newer SDK tools print "build-tools/X", so answer --list ourselves.
+          mkdir -p "$SDK_ROOT/tools/bin"
+          cat > "$SDK_ROOT/tools/bin/sdkmanager" <<EOF
+          #!/bin/bash
+          if [[ " \$* " == *" --list "* ]]; then
+            echo "  build-tools;35.0.0"
+          else
+            exec "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "\$@"
+          fi
+          EOF
+          chmod +x "$SDK_ROOT/tools/bin/sdkmanager"
 
       - name: Build debug APK
         if: env.BUILD_TYPE == 'debug'

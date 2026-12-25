@@ -53,7 +53,7 @@ def _hex(color):
 # Built from the palette so the legend can never drift from the chart colours.
 LEGEND_MARKUP = (
     f"[color={_hex(ACCENT)}]Actual[/color]   "
-    f"[color={_hex(UP)}]LCL / UCL (95%)[/color]"
+    f"[color={_hex(UP)}]Shaded: LCL to UCL (95%)[/color]"
 )
 
 
@@ -291,12 +291,23 @@ class ForecastChart(Widget):
                 actual = [(px(i), py(self._hist[i])) for i in range(first_h, last_h + 1)]
                 Line(points=_flatten(actual), width=dp(1.8))
 
-            # Flat control limits over the forecast candles.
+            # Shaded band between the limits, starting at the last actual close.
             if last_p >= first_p:
+                now = (px(n_hist - 1), py(self._hist[-1]))
+                edges = [[now] + [(px(n_hist + j), py(limit[j])) for j in range(last_p + 1)]
+                         for limit in (self._lower, self._upper)]
+                verts, idx = [], []
+                for k, ((x, low), (_, high)) in enumerate(zip(*edges)):
+                    verts += [x, low, 0, 0, x, high, 0, 0]
+                    if k > 0:
+                        a, b = 2 * (k - 1), 2 * (k - 1) + 1
+                        c, d = 2 * k, 2 * k + 1
+                        idx += [a, b, c, b, d, c]
+                Color(*BAND)
+                Mesh(vertices=verts, indices=idx, mode="triangles")
                 Color(*UP)
-                for limit in (self._lower, self._upper):
-                    y = py(limit[0])
-                    Line(points=[px(n_hist - 1), y, px(n_hist + last_p), y], width=dp(2))
+                for edge in edges:
+                    Line(points=_flatten(edge), width=dp(1.6))
 
 
 class ChartPanel(BoxLayout):
@@ -361,7 +372,7 @@ class ChartPanel(BoxLayout):
             forecast["lower"].tolist(),
             forecast["upper"].tolist(),
         )
-        self.axis_low.text = f"LCL {fmt_price(forecast.attrs['lcl'])}"
-        self.axis_high.text = f"UCL {fmt_price(forecast.attrs['ucl'])}"
+        self.axis_low.text = f"LCL at 50h {fmt_price(forecast.attrs['lcl'])}"
+        self.axis_high.text = f"UCL at 50h {fmt_price(forecast.attrs['ucl'])}"
         self.axis_start.text = fmt_ts(recent["timestamp"].iloc[0], short=True)
         self.axis_end.text = "50h end " + fmt_ts(forecast["timestamp"].iloc[-1], short=True)

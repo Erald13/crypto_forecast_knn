@@ -2,17 +2,18 @@
 Quantile regression forest (NumPy only) for control limits.
 
 Input: features summarising the last 500 candles of close and RSI14.
-Targets: the lowest and highest close over the next 200 candles, volatility scaled.
-LCL / UCL are percentiles of those targets, weighted by how often past cases
-share a leaf with the present (Meinshausen, 2006).
+Targets: the price change after each of the next 200 candles, volatility scaled.
+LCL / UCL are per-candle percentiles of those changes, weighted by how often past
+cases share a leaf with the present (Meinshausen, 2006).
 """
 import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
 SEQ_LEN, HORIZON, RSI_PERIOD = 500, 200, 14
-COVERAGE = 0.95                  # chance that the whole path stays inside (target)
+COVERAGE = 0.95                  # chance that the price at a given candle is inside (target)
 N_TREES, MAX_DEPTH, MIN_LEAF = 60, 6, 200
+SPLIT_STEPS = [9, 49, 99, 199]   # candles ahead (minus 1) that guide the tree splits
 MAX_FEATURES, N_BINS = 5, 32
 STRIDE = 4                       # train on every 4th candle (neighbors are near duplicates)
 
@@ -39,13 +40,6 @@ def _features(df, lc):
     rsi = df["rsi14"].reset_index(drop=True) / 100
     cols += [rsi, rsi.rolling(50).mean()]
     return np.column_stack([c.to_numpy(float) for c in cols]), vol.to_numpy()
-
-
-def _weighted_quantile(values, weights, q):
-    order = np.argsort(values)
-    total = np.cumsum(weights[order])
-    i = min(np.searchsorted(total, q * total[-1]), len(order) - 1)
-    return values[order][i]
 
 
 class QuantileForest:
@@ -127,21 +121,28 @@ class ControlLimitModel:
         future = sliding_window_view(lc.to_numpy(), HORIZON)[1:]
         n_known = len(future)
         base, vol = lc.to_numpy()[:n_known], self.vol[:n_known]
-        self.Y = np.column_stack([(future.min(axis=1) - base) / vol,
-                                  (future.max(axis=1) - base) / vol])
+        # paths[t, h] = scaled price change h + 1 candles after t
+        self.paths = ((future - base[:, None]) / vol[:, None]).astype(np.float32)
 
     def fit(self, end):
         """Forest trained only on cases whose 200-candle future was complete at `end`."""
         rows = np.arange(SEQ_LEN - 1, end - HORIZON + 1, STRIDE)
-        return QuantileForest(self.X[rows], self.Y[rows])
+        paths = self.paths[rows]
+        forest = QuantileForest(self.X[rows], paths[:, SPLIT_STEPS])
+        forest.order = np.argsort(paths, axis=0)          # sorted once, reused per query
+        forest.sorted = np.take_along_axis(paths, forest.order, axis=0)
+        return forest
 
     def limits(self, forest, t, weights=None):
-        """(LCL, UCL) prices for the 200 candles after t."""
+        """(LCL, UCL) price arrays, one value for each of the 200 candles after t."""
         w = forest.weights(self.X[t]) if weights is None else weights
+        total = np.cumsum(w[forest.order], axis=0)
         tail = (1 - COVERAGE) / 2
-        low = _weighted_quantile(forest.Y[:, 0], w, tail)
-        high = _weighted_quantile(forest.Y[:, 1], w, 1 - tail)
-        return tuple(self.close[t] * np.exp(np.array([low, high]) * self.vol[t]))
+        bands = []
+        for q in (tail, 1 - tail):
+            i = np.minimum((total < q * total[-1]).sum(axis=0), len(w) - 1)
+            bands.append(forest.sorted[i, np.arange(HORIZON)])
+        return tuple(self.close[t] * np.exp(np.array(bands, dtype=float) * self.vol[t]))
 
 
 def evaluate(model, test_start):
@@ -154,10 +155,9 @@ def evaluate(model, test_start):
         row = []
         for w in (None, equal):
             lcl, ucl = model.limits(forest, t, w)
-            row += [path.min() >= lcl and path.max() <= ucl,
-                    np.mean((path >= lcl) & (path <= ucl)),
-                    (ucl - lcl) / model.close[t]]
+            inside = (path >= lcl) & (path <= ucl)
+            row += [inside.mean(), inside.all(), np.mean(ucl - lcl) / model.close[t]]
         rows.append(row)
     m = 100 * np.mean(np.array(rows, dtype=float), axis=0)
-    keys = ("coverage", "points", "width", "base_coverage", "base_points", "base_width")
+    keys = ("points", "paths", "width", "base_points", "base_paths", "base_width")
     return dict(zip(keys, map(float, m)), tests=len(rows))

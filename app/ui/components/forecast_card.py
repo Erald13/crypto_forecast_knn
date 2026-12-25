@@ -44,7 +44,7 @@ def _flatten(points):
 
 
 class Sparkline(Widget):
-    """Recent closes, the flat LCL and UCL lines, and a soft fill."""
+    """Recent closes, the LCL and UCL curves, and a soft fill."""
 
     def __init__(self, **kwargs):
         super().__init__(size_hint_y=None, height=dp(SPARKLINE_HEIGHT_DP), **kwargs)
@@ -65,7 +65,7 @@ class Sparkline(Widget):
         self.canvas.clear()
         if len(self._hist) < 2:
             return
-        values = self._hist + self._limits
+        values = self._hist + [v for edge in self._limits for v in edge]
         lo, hi = min(values), max(values)
         span = hi - lo if hi > lo else max(abs(hi) * 0.01, 1.0)
         lo -= span * 0.06
@@ -103,8 +103,9 @@ class Sparkline(Widget):
 
             if self._limits:
                 Color(*UP)
-                for v in self._limits:
-                    Line(points=[px(n_hist - 1), py(v), px(total), py(v)], width=dp(1.6))
+                for edge in self._limits:
+                    points = [actual[-1]] + [(px(n_hist + j), py(v)) for j, v in enumerate(edge)]
+                    Line(points=_flatten(points), width=dp(1.4))
 
 
 class MetricTile(BoxLayout):
@@ -292,7 +293,7 @@ class ForecastCard(BoxLayout):
         # The forecast may carry extra history for the expanded chart;
         # the card sparkline shows only the last 125 hours.
         recent = a["recent_series"]["close"].tolist()[-PREVIEW_HISTORY_BARS:]
-        self.sparkline.set_values(recent, [a["lcl"], a["ucl"]])
+        self.sparkline.set_values(recent, [forecast["lower"].tolist(), forecast["upper"].tolist()])
 
         call = verdict(a)
         self.verdict_label.text = call["headline"]

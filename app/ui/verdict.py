@@ -5,9 +5,9 @@ def verdict(attrs):
     """tone is +1 when the limits held close to the 95% target in testing, else 0."""
     test = attrs["backtest"]
     return {
-        "tone": 1 if test["coverage"] >= 90 else 0,
-        "headline": f"95% limits: {attrs['down_pct']:+.1f}% to {attrs['up_pct']:+.1f}%",
-        "detail": f"Whole path stayed inside in {test['coverage']:.0f}% of {test['tests']} tests.",
+        "tone": 1 if test["points"] >= 90 else 0,
+        "headline": f"At 50h: {attrs['down_pct']:+.1f}% to {attrs['up_pct']:+.1f}%",
+        "detail": f"{test['points']:.0f}% of candles inside the band in {test['tests']} tests.",
     }
 
 

@@ -118,7 +118,7 @@ class AssetDetailScreen(Screen):
                                    bold=True, height_dp=42))
 
         row = BoxLayout(size_hint_y=None, height=dp(28), spacing=dp(10))
-        tag = Tag("95% limits", fill=tint(UP, 0.16), text_color=UP,
+        tag = Tag("At 50h", fill=tint(UP, 0.16), text_color=UP,
                   font_size=sp(13), radius_dp=14, height_dp=28)
         tag.size_hint_x = None
         tag.width = dp(116)
@@ -135,8 +135,8 @@ class AssetDetailScreen(Screen):
         tiles = [
             ("Current price", fmt_price(attrs.get("last_price")), TEXT),
             ("Last 15m bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
-            ("LCL", fmt_price(attrs.get("lcl")), DOWN),
-            ("UCL", fmt_price(attrs.get("ucl")), UP),
+            ("LCL at 50h", fmt_price(attrs.get("lcl")), DOWN),
+            ("UCL at 50h", fmt_price(attrs.get("ucl")), UP),
             ("Model", "Quantile forest", TEXT),
             ("History candles", str(attrs.get("history_rows")), TEXT),
         ]
@@ -155,9 +155,10 @@ class AssetDetailScreen(Screen):
         card.add_widget(make_label("How it tested", font_size=sp(16), bold=True, height_dp=24))
         for text in (
             f"{test['tests']} separate 200-candle tests on the last 30% of history.",
-            f"Whole path inside the limits: {test['coverage']:.0f}% (target at least 95%).",
-            f"Single candles inside: {test['points']:.1f}%. Average width: {test['width']:.1f}% of price.",
-            f"Without the forest: {test['base_coverage']:.0f}% of paths inside, "
+            f"Candles inside the band: {test['points']:.1f}% (target 95%).",
+            f"Whole 200-candle path inside: {test['paths']:.0f}%. "
+            f"Average width: {test['width']:.1f}% of price.",
+            f"Without the forest: {test['base_points']:.1f}% of candles inside, "
             f"width {test['base_width']:.1f}%.",
             f"Data source: {attrs['data_source']}.",
         ):

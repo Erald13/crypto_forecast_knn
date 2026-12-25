@@ -131,7 +131,7 @@ class ChartScreen(Screen):
 
         self.summary_label.text = (
             f"Now {fmt_price(attrs.get('last_price'))}   "
-            f"LCL {fmt_price(attrs['lcl'])}   UCL {fmt_price(attrs['ucl'])}"
+            f"At 50h: {fmt_price(attrs['lcl'])} to {fmt_price(attrs['ucl'])}"
         )
         self._refresh_labels()
 

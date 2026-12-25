@@ -1,10 +1,9 @@
 """
-Flat 95% control limits for the next 200 x 15m candles (quantile regression forest).
+Per-candle 95% limits for the next 200 x 15m candles (quantile regression forest).
 
 forecast() returns columns timestamp, lower (LCL), upper (UCL), with the summary
 values in .attrs. There is no median or other central forecast.
 """
-import numpy as np
 import pandas as pd
 
 from app.data.cleaner import clean_ohlcv
@@ -27,12 +26,11 @@ class Forecaster:
 
         times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]
         out = pd.DataFrame({"timestamp": times,
-                            "lower": np.full(HORIZON, lcl, dtype=float),
-                            "upper": np.full(HORIZON, ucl, dtype=float)})
+                            "lower": lcl, "upper": ucl})
 
         source = history.attrs.get("data_source", "unknown")
         warnings = []
-        if metrics["coverage"] < 90:
+        if metrics["points"] < 90:
             warnings.append("Limits broke more often than planned in testing.")
         if source == "stale-cache":
             warnings.append("Showing cached data because the network is unavailable.")
@@ -40,8 +38,8 @@ class Forecaster:
         last = float(df["close"].iloc[-1])
         out.attrs = {
             "symbol": symbol, "data_source": source, "last_price": last,
-            "last_timestamp": df.index[-1], "lcl": float(lcl), "ucl": float(ucl),
-            "down_pct": (lcl / last - 1.0) * 100.0, "up_pct": (ucl / last - 1.0) * 100.0,
+            "last_timestamp": df.index[-1], "lcl": float(lcl[-1]), "ucl": float(ucl[-1]),   # at the last candle
+            "down_pct": (lcl[-1] / last - 1.0) * 100.0, "up_pct": (ucl[-1] / last - 1.0) * 100.0,
             "recent_series": pd.DataFrame({
                 "timestamp": df.index[-CHART_HISTORY_BARS:],
                 "close": df["close"].to_numpy()[-CHART_HISTORY_BARS:]}),

@@ -23,22 +23,22 @@ The last 500 candles of close and RSI14 are summarised as:
 
 ### Targets
 
-For each past candle, the lowest and highest close over the following 200 candles,
-relative to that candle's close and divided by its volatility.
+For each past candle, the price change after each of the following 200 candles,
+divided by that candle's volatility.
 
 ### From forest to limits
 
-1. Each tree is trained on randomly drawn blocks of past cases and splits them into
-   groups (leaves) with similar outcomes.
+1. Each tree is trained on randomly drawn blocks of past cases. Splits are chosen
+   using the changes 10, 50, 100 and 200 candles ahead.
 2. The present is sent down every tree. Past cases in the same leaf get weight, and
    the weights are averaged over all trees.
-3. **LCL** is the weighted 2.5th percentile of the past lows. **UCL** is the weighted
-   97.5th percentile of the past highs.
+3. For **each** future candle, **LCL** is the weighted 2.5th percentile of the past
+   changes and **UCL** is the weighted 97.5th percentile.
 4. Both are converted back to prices using today's close and volatility.
 
-The aim is for all 200 closes to stay between the limits at least 95% of the time.
-Unlike classic SPC limits, they do not assume a stable process or normal data, and
-they are not mean plus or minus 3 sigma.
+The result is a shaded band that usually widens with time. The 95% target applies to
+each candle separately, so the chance that the whole path leaves the band at least
+once is higher than 5%. These are not classic SPC limits (mean plus or minus 3 sigma).
 
 ### Settings (top of `qrf.py`)
 
@@ -61,8 +61,8 @@ Some screen text and tests assume 200 candles and 95%, so changing `HORIZON` or
 The forest is trained on the first 70% of history and tested on separate 200-candle
 periods in the last 30%. The app reports:
 
-- **Whole path inside:** share of periods where no close broke either limit
-- **Single candles inside:** share of all tested closes within the limits
+- **Candles inside:** share of all tested closes within the band (target 95%)
+- **Whole path inside:** share of periods where no close left the band
 - **Average width:** UCL minus LCL as a share of price (narrower is better at equal coverage)
 - **Without the forest:** the same measures with every past case weighted equally
 

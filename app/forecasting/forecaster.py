@@ -4,6 +4,7 @@ Flat 95% control limits for the next 200 x 15m candles (quantile regression fore
 forecast() returns columns timestamp, lower (LCL), upper (UCL), with the summary
 values in .attrs. There is no median or other central forecast.
 """
+import numpy as np
 import pandas as pd
 
 from app.data.cleaner import clean_ohlcv
@@ -25,7 +26,9 @@ class Forecaster:
         lcl, ucl = model.limits(model.fit(n - 1), n - 1)
 
         times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]
-        out = pd.DataFrame({"timestamp": times, "lower": lcl, "upper": ucl})
+        out = pd.DataFrame({"timestamp": times,
+                            "lower": np.full(HORIZON, lcl, dtype=float),
+                            "upper": np.full(HORIZON, ucl, dtype=float)})
 
         source = history.attrs.get("data_source", "unknown")
         warnings = []

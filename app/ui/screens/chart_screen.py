@@ -1,7 +1,7 @@
 """
 Expanded chart screen.
 
-The chart fills the screen. It opens on the last 100 candles plus the 10-day
+The chart fills the screen. It opens on the last 100 candles plus the 15-hour
 projection and its confidence band. Zoom out (- or pinch) to scroll back through
 the longer history, tap Forecast to zoom in on the projection, and tap Reset to
 return to the opening view. The axis labels show the visible price range and
@@ -121,7 +121,7 @@ class ChartScreen(Screen):
             return
 
         attrs = forecast.attrs
-        recent = attrs["recent_series"]          # up to 30 days of closes
+        recent = attrs["recent_series"]          # up to 45 hours of closes
         self._timestamps = list(recent["timestamp"]) + list(forecast["timestamp"])
         self.chart.set_series(
             recent["close"].tolist(),
@@ -134,7 +134,7 @@ class ChartScreen(Screen):
         pct = attrs.get("pct_change")
         self.summary_label.text = (
             f"Now {fmt_price(attrs.get('last_price'))}   "
-            f"10-day median {fmt_price(attrs.get('expected_price'))} ({fmt_pct(pct)})"
+            f"15h median {fmt_price(attrs.get('expected_price'))} ({fmt_pct(pct)})"
         )
         self._refresh_labels()
 
@@ -158,4 +158,4 @@ class ChartScreen(Screen):
         first_i = max(0, min(last, int(round(visible[0]))))
         last_i = max(0, min(last, int(round(visible[1]))))
         self.axis_start.text = "From " + fmt_ts(self._timestamps[first_i], short=True)
-        self.axis_end.text = "To " + fmt_ts(self._timestamps[last_i], short=True)
+        self.axis_end.text = "To " + fmt_ts(self._timestamps[last_i], short=True)

@@ -1,6 +1,6 @@
 # Crypto Prediction
 
-A Kivy/Android dashboard that forecasts the next 10 days (60 four-hour candles) of
+A Kivy/Android dashboard that forecasts the next 15 hours (60 fifteen-minute candles) of
 Binance spot pairs.
 
 > Educational and statistical tool, not financial advice.
@@ -11,7 +11,7 @@ The last 100 candles (volatility-scaled close shape and RSI14, weighted equally)
 compared with earlier windows whose next 60 candles are known. The k closest, at
 least 30 candles apart, give the median and the 10% / 90% limits. k (20, 50 or 100)
 is chosen on the 70-85% stretch of history; error, coverage and direction are
-measured on the last 15%. At least 2,000 candles are needed. Settings are at the top
+measured on the last 15%. At least 10,000 candles are needed. Settings are at the top
 of `app/forecasting/knn.py`.
 
 Tests: `python -m unittest discover -s tests`
@@ -83,4 +83,3 @@ Keep the keystore and its passwords safe. If you lose them, you can't update the
 app with the same signature.
 
 ---
-

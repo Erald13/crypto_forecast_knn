@@ -34,7 +34,7 @@ from app.ui.layout import (
 
 DISCLAIMER = (
     "For information only, not financial advice. Forecasts are statistical "
-    "estimates from past 4h bars and do not account for news, liquidity, or "
+    "estimates from past 15m bars and do not account for news, liquidity, or "
     "sudden market events."
 )
 
@@ -86,7 +86,7 @@ class AssetDetailScreen(Screen):
         self.content.add_widget(self._hero(pair_label(symbol), attrs))
 
         panel = ChartPanel(on_expand=lambda: self._expand())
-        panel.show_forecast(f"{name} · 10-day projection (4h bars)", forecast)
+        panel.show_forecast(f"{name} · 15-hour projection (15m bars)", forecast)
         self.content.add_widget(panel)
 
         self.content.add_widget(make_label("Key metrics", font_size=sp(16), bold=True,
@@ -117,18 +117,18 @@ class AssetDetailScreen(Screen):
         apply_background(card, CARD)
         card.bind(minimum_height=card.setter("height"))
 
-        card.add_widget(make_label(f"{name} · last 4h bar {fmt_ts(attrs.get('last_timestamp'), short=True)}",
+        card.add_widget(make_label(f"{name} · last 15m bar {fmt_ts(attrs.get('last_timestamp'), short=True)}",
                                    font_size=sp(11), color=MUTED, height_dp=16))
         card.add_widget(make_label(fmt_price(attrs.get("last_price")), font_size=sp(32),
                                    bold=True, height_dp=42))
 
         row = BoxLayout(size_hint_y=None, height=dp(28), spacing=dp(10))
-        tag = Tag(f"10d {fmt_pct(pct)}", fill=tint(colour, 0.16), text_color=colour,
+        tag = Tag(f"15h {fmt_pct(pct)}", fill=tint(colour, 0.16), text_color=colour,
                   font_size=sp(13), radius_dp=14, height_dp=28)
         tag.size_hint_x = None
         tag.width = dp(116)
         row.add_widget(tag)
-        row.add_widget(make_label(f"10-day median {fmt_price(attrs.get('expected_price'))}",
+        row.add_widget(make_label(f"15h median {fmt_price(attrs.get('expected_price'))}",
                                   font_size=sp(13), color=TEXT, height_dp=28))
         card.add_widget(row)
         return card
@@ -140,9 +140,9 @@ class AssetDetailScreen(Screen):
         pct = attrs.get("pct_change")
         tiles = [
             ("Current price", fmt_price(attrs.get("last_price")), TEXT),
-            ("10-day median", fmt_price(attrs.get("expected_price")), change_color(pct)),
+            ("15h median", fmt_price(attrs.get("expected_price")), change_color(pct)),
             ("Projected change", fmt_pct(pct), change_color(pct)),
-            ("Last 4h bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
+            ("Last 15m bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
             ("Neighbors (k)", str(attrs.get("k")), TEXT),
             ("History candles", str(attrs.get("history_rows")), TEXT),
         ]
@@ -160,7 +160,7 @@ class AssetDetailScreen(Screen):
         test = attrs["backtest"]
         card.add_widget(make_label("How it tested", font_size=sp(16), bold=True, height_dp=24))
         for text in (
-            f"{test['tests']} overlapping test forecasts on the last 15% of history.",
+            f"{test['tests']} test forecasts on the last 15% of history.",
             f"Median forecast error {test['mape']:.2f}%, against {test['naive_mape']:.2f}% "
             "if the price stays the same.",
             f"Actual price inside the limits {test['coverage']:.1f}% of the time (ideal 80%).",

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Build a clean 4h OHLCV dataset for a Binance spot pair.
+Build a clean 15m OHLCV dataset for a Binance spot pair.
 
 Step 1  Download the monthly kline zips from data.binance.vision, from --start
-        up to and including --last-monthly (default 2026-10). Only the open
+        up to and including --last-monthly (default 2026-11). Only the open
         time and OHLCV are kept.
-Step 2  Top up everything after the last monthly candle (November 2026 to
-        now) from TradingView with tvdatafeed: BINANCE:<COIN>USDT, 4h.
+Step 2  Top up everything after the last monthly candle (December 2026 to
+        now) from TradingView with tvdatafeed: BINANCE:<COIN>USDT, 15m.
         tvdatafeed returns naive timestamps that may be in the local time of
         the machine, so they are lined up with the monthly candles (matching
         closing prices over the overlap) and converted to UTC. The candle that
-        is still forming is dropped, so the last row is a finished 4h bar.
+        is still forming is dropped, so the last row is a finished 15m bar.
         If tvdatafeed is missing or fails, the script falls back to Binance's
         public API (--source api forces that).
 Step 3  Merge, sort, remove duplicates, report gaps, and write one CSV.
@@ -23,10 +23,10 @@ Setup (once):
     pip install --upgrade --no-cache-dir git+https://github.com/rongardF/tvdatafeed.git
 
 Usage:
-    python build_binance_4h.py                    # BTC, 2017-08 .. 2026-10 + TradingView top-up
-    python build_binance_4h.py --coin ETH
-    python build_binance_4h.py --source api       # top up from the Binance API instead
-    python build_binance_4h.py --no-api           # monthly files only
+    python build_binance_15m.py                    # BTC, 2017-08 .. 2026-11 + TradingView top-up
+    python build_binance_15m.py --coin ETH
+    python build_binance_15m.py --source api       # top up from the Binance API instead
+    python build_binance_15m.py --no-api           # monthly files only
 
 Optional TradingView login (the anonymous mode works but can be limited):
     set TV_USERNAME and TV_PASSWORD in the environment.
@@ -43,11 +43,11 @@ from datetime import datetime, timezone
 import requests
 
 VISION_URL = ("https://data.binance.vision/data/spot/monthly/klines/"
-              "{sym}/4h/{sym}-4h-{ym}.zip")
+              "{sym}/15m/{sym}-15m-{ym}.zip")
 # data-api.binance.vision serves public market data and is not geo-blocked the
 # way api.binance.com is for some countries. The second host is a fallback.
 API_HOSTS = ("https://data-api.binance.vision", "https://api.binance.com")
-BAR_MS = 4 * 3600 * 1000
+BAR_MS = 15 * 60 * 1000
 PAGE_LIMIT = 1000
 RETRIES = 3
 TIMEOUT = 30
@@ -142,14 +142,14 @@ def download_month(session, symbol, year, month):
 # ---------------------------------------------------------------------------
 
 def fetch_recent(session, symbol, start_ms, now_ms):
-    """Closed 4h candles with open time >= start_ms."""
+    """Closed 15m candles with open time >= start_ms."""
     last_error = None
     for host in API_HOSTS:
         rows, cursor = [], start_ms
         try:
             while True:
                 resp = _get(session, f"{host}/api/v3/klines", params={
-                    "symbol": symbol, "interval": "4h",
+                    "symbol": symbol, "interval": "15m",
                     "startTime": cursor, "limit": PAGE_LIMIT})
                 if resp.status_code != 200:
                     raise RuntimeError(f"{host}: HTTP {resp.status_code}")
@@ -171,7 +171,7 @@ def fetch_recent(session, symbol, start_ms, now_ms):
 
 def fetch_tradingview(symbol, anchor_rows, start_ms, now_ms):
     """
-    Closed 4h candles with open time >= start_ms, from BINANCE:<symbol> on
+    Closed 15m candles with open time >= start_ms, from BINANCE:<symbol> on
     TradingView through tvdatafeed.
 
     anchor_rows are candles already known (the monthly files). The request
@@ -186,7 +186,7 @@ def fetch_tradingview(symbol, anchor_rows, start_ms, now_ms):
     user, pwd = os.environ.get("TV_USERNAME"), os.environ.get("TV_PASSWORD")
     tv = TvDatafeed(user, pwd) if user and pwd else TvDatafeed()
     df = tv.get_hist(symbol=symbol, exchange="BINANCE",
-                     interval=Interval.in_4_hour, n_bars=n_bars)
+                     interval=Interval.in_15_minute, n_bars=n_bars)
     if df is None or len(df) == 0:
         raise RuntimeError("tvdatafeed returned no data")
 
@@ -224,6 +224,10 @@ def fetch_tradingview(symbol, anchor_rows, start_ms, now_ms):
         if ts < start_ms or ts + BAR_MS > now_ms:     # before the gap, or still forming
             continue
         rows.append((ts, o, h, l, c, v))
+    rows.sort()
+    # TradingView returns at most 5000 bars (52 days of 15m): fall back rather than leave a gap.
+    if rows and rows[0][0] > start_ms:
+        raise RuntimeError("TradingView does not reach back to the end of the monthly data")
     return rows
 
 
@@ -262,7 +266,7 @@ def main(argv=None, session=None, now_ms=None):
     ap.add_argument("--coin", default="BTC", help="base asset, e.g. BTC (pair is <COIN>USDT)")
     ap.add_argument("--start", default="2017-08",
                     help="first month to request (BTCUSDT starts 2017-08)")
-    ap.add_argument("--last-monthly", default="2026-10",
+    ap.add_argument("--last-monthly", default="2026-11",
                     help="last month taken from the monthly zips")
     ap.add_argument("--out", default=None, help="output CSV path")
     ap.add_argument("--source", choices=("tradingview", "api"), default="tradingview",
@@ -272,7 +276,7 @@ def main(argv=None, session=None, now_ms=None):
     args = ap.parse_args(argv)
 
     symbol = f"{args.coin.strip().upper()}USDT"
-    out_path = args.out or f"{symbol}_4h.csv"
+    out_path = args.out or f"{symbol}_15m.csv"
     session = session or requests.Session()
     now_ms = now_ms if now_ms is not None else int(time.time() * 1000)
 
@@ -314,7 +318,7 @@ def main(argv=None, session=None, now_ms=None):
     last = datetime.fromtimestamp(rows[-1][0] / 1000, tz=timezone.utc)
     print(f"\n{out_path}: {len(rows):,} rows, {first:%Y-%m-%d %H:%M} to {last:%Y-%m-%d %H:%M} UTC")
     gaps = count_gaps(rows)
-    print(f"Missing 4h bars inside that range: {gaps}")
+    print(f"Missing 15m bars inside that range: {gaps}")
     return 0
 
 

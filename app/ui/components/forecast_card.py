@@ -180,7 +180,7 @@ class ForecastCard(BoxLayout):
         names = BoxLayout(orientation="vertical", size_hint_x=1)
         names.add_widget(make_label(coin_title(symbol), font_size=sp(16), bold=True,
                                     height_dp=22))
-        names.add_widget(make_label(f"{pair_label(symbol)} · 4h bars",
+        names.add_widget(make_label(f"{pair_label(symbol)} · 15m bars",
                                     font_size=sp(11), color=MUTED, height_dp=16))
         self.change_tag = Tag("--", fill=CARD_HI, text_color=MUTED, height_dp=28,
                               font_size=sp(13), radius_dp=14)
@@ -291,11 +291,11 @@ class ForecastCard(BoxLayout):
         pct = a.get("pct_change")
         colour = change_color(pct)
         count_up(self.price_label, a.get("last_price"), fmt_price)
-        self.change_tag.text = f"10d {fmt_pct(pct)}"
+        self.change_tag.text = f"15h {fmt_pct(pct)}"
         self.change_tag.set_fill(tint(colour, 0.16), text_color=colour)
 
-        # The forecast may carry 30 days of history for the expanded chart;
-        # the card sparkline shows only the last 7 days.
+        # The forecast may carry extra history for the expanded chart;
+        # the card sparkline shows only the last 25 hours.
         recent = a["recent_series"]["close"].tolist()[-PREVIEW_HISTORY_BARS:]
         projection = forecast["predicted_close"].tolist()
         self.sparkline.set_values(recent, projection)

@@ -8,7 +8,7 @@ def verdict(attrs):
     beat = test["mape"] < test["naive_mape"]
     return {
         "tone": (1 if up else -1) if beat else 0,
-        "headline": f"Median points {'up' if up else 'down'} over 10 days",
+        "headline": f"Median points {'up' if up else 'down'} over 15 hours",
         "detail": (f"Test error {test['mape']:.2f}% vs {test['naive_mape']:.2f}% for no change."
                    if beat else "No better than 'price stays same' in testing."),
     }

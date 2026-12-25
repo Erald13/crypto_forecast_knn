@@ -1,5 +1,5 @@
 """
-10-day (60 x 4h) forecast from the k-NN analog method in knn.py.
+15-hour (60 x 15m) forecast from the k-NN analog method in knn.py.
 
 k is chosen on the 70-85% stretch of history and the metrics are measured on the
 last 15%. forecast() returns columns timestamp, predicted_close (median), lower
@@ -8,10 +8,10 @@ last 15%. forecast() returns columns timestamp, predicted_close (median), lower
 import pandas as pd
 
 from app.data.cleaner import clean_ohlcv
-from app.forecasting.knn import (BACKTEST_STEP, HORIZON, K_CHOICES, AnalogKNN,
-                                 add_rsi, evaluate)
+from app.forecasting.knn import (BACKTEST_STEP, HORIZON, K_CHOICES, MAX_TESTS,
+                                 AnalogKNN, add_rsi, evaluate)
 
-MIN_ROWS = 2000
+MIN_ROWS = 10000                 # about 104 days of 15m candles
 CHART_HISTORY_BARS = 180
 
 
@@ -20,17 +20,18 @@ class Forecaster:
         df = add_rsi(clean_ohlcv(history))
         n = len(df)
         if n < MIN_ROWS:
-            raise ValueError(f"{symbol}: need at least {MIN_ROWS} 4h candles, got {n}. "
+            raise ValueError(f"{symbol}: need at least {MIN_ROWS} 15m candles, got {n}. "
                              "Choose an earlier 'From' date.")
         model = AnalogKNN(df)
         val_start, test_start = int(n * 0.70), int(n * 0.85)
-        val = range(val_start, test_start - HORIZON, BACKTEST_STEP)
-        test = range(test_start, n - HORIZON, BACKTEST_STEP)
+        step = max(BACKTEST_STEP, (n - test_start) // MAX_TESTS)
+        val = range(val_start, test_start - HORIZON, step)
+        test = range(test_start, n - HORIZON, step)
         best_k = min(K_CHOICES, key=lambda k: evaluate(model, val, k)["pinball"])
         metrics = evaluate(model, test, best_k)
 
         lower, median, upper = model.predict(n - 1, best_k)
-        times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="4h")[1:]
+        times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]
         out = pd.DataFrame({"timestamp": times, "predicted_close": median,
                             "lower": lower, "upper": upper})
 

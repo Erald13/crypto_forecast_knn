@@ -1,13 +1,13 @@
 """
-Market data loader: Binance spot 4h klines.
+Market data loader: Binance spot 15m klines.
 
 Source (same layout as https://data.binance.vision/data/spot/monthly/klines/):
-  1. Monthly zips  <SYMBOL>-4h-<YYYY-MM>.zip for every complete month in the
+  1. Monthly zips  <SYMBOL>-15m-<YYYY-MM>.zip for every complete month in the
      requested range. Completed months never change, so each one is cached on
      disk for good.
   2. Everything after the last monthly candle (the current month, and a month
      Binance has not published yet) is read from TradingView's BINANCE:<SYMBOL>
-     4h chart with tvdatafeed. TradingView timestamps are lined up with the
+     15m chart with tvdatafeed. TradingView timestamps are lined up with the
      monthly candles first (matching closing prices over the overlap), so the
      two series join with no gap and no shift. If tvdatafeed is not installed,
      fails, or does not line up, the same candles come from Binance's public
@@ -16,7 +16,7 @@ Source (same layout as https://data.binance.vision/data/spot/monthly/klines/):
 
 The open time, OHLCV and the order-flow columns (quote volume, trade count,
 taker buy base and quote volume) are kept. Candles that have not closed yet are
-dropped, so the newest row is always a finished 4h bar.
+dropped, so the newest row is always a finished 15m bar.
 
 TradingView carries OHLCV only, so candles taken from it have NaN order flow
 (the features treat that as neutral). Order flow matters most on the newest
@@ -49,16 +49,16 @@ from app.data.cleaner import clean_ohlcv
 
 logger = logging.getLogger(__name__)
 
-BAR_MS = 4 * 3600 * 1000
+BAR_MS = 15 * 60 * 1000
 DAY_MS = 24 * 3600 * 1000
 ROW_FIELDS = 10                      # ts, open, high, low, close, volume + 4 order-flow fields
 NAN = float("nan")
-MIN_BARS = 200                       # 4h bars needed before a series is usable
-DEFAULT_HISTORY_MONTHS = 24
+MIN_BARS = 500                       # 15m bars needed before a series is usable
+DEFAULT_HISTORY_MONTHS = 12
 FIRST_MONTH = date(2017, 7, 1)       # Binance spot has no earlier data
 
 VISION_URL = ("https://data.binance.vision/data/spot/monthly/klines/"
-              "{sym}/4h/{sym}-4h-{ym}.zip")
+              "{sym}/15m/{sym}-15m-{ym}.zip")
 # data-api.binance.vision serves public market data and is not blocked in the
 # regions where api.binance.com is. The second host is a fallback.
 API_HOSTS = ("https://data-api.binance.vision", "https://api.binance.com")
@@ -72,7 +72,7 @@ TV_OVERLAP_BARS = 60                 # bars read back over the monthly data to a
 TV_MAX_BARS = 5000                   # most bars TradingView returns in one request
 TV_MIN_MATCHES = 10                  # overlapping candles that must agree on close price
 
-TAIL_TTL_SECONDS = 30 * 60           # reuse the recent-candle cache this long
+TAIL_TTL_SECONDS = 5 * 60            # reuse the recent-candle cache this long
 NEGATIVE_CACHE_AFTER_DAYS = 62       # a missing month this old will stay missing
 MAX_ATTEMPTS = 3
 BACKOFF_SECONDS = (1, 3, 6)
@@ -89,7 +89,7 @@ class InputError(ValueError):
 
 
 class DataUnavailableError(RuntimeError):
-    """No usable 4h series could be built for the request."""
+    """No usable 15m series could be built for the request."""
 
 
 def set_cache_dir(path):
@@ -177,7 +177,7 @@ def parse_range(start=None, end=None, today=None):
 
 def load_history(symbol, start=None, end=None, use_cache=True, session=None, now=None):
     """
-    Return a clean 4h OHLCV DataFrame (UTC-naive DatetimeIndex) for `symbol`
+    Return a clean 15m OHLCV DataFrame (UTC-naive DatetimeIndex) for `symbol`
     between `start` and `end` (inclusive, 'YYYY-MM' or 'YYYY-MM-DD'). A blank
     `start` means the last DEFAULT_HISTORY_MONTHS months; a blank `end` means
     up to the latest closed bar.
@@ -216,7 +216,7 @@ def load_history(symbol, start=None, end=None, use_cache=True, session=None, now
     rows = [r for r in _merge(monthly, tail) if start_ms <= r[0] < end_ms]
     if len(rows) < MIN_BARS:
         raise DataUnavailableError(
-            f"{symbol}: only {len(rows)} 4h bars between {first_day} and {last_day} "
+            f"{symbol}: only {len(rows)} 15m bars between {first_day} and {last_day} "
             f"(need {MIN_BARS}). Choose an earlier 'From' date, or check the ticker."
         )
 
@@ -356,16 +356,16 @@ def _fetch_tail(session, symbol, anchor_rows, from_ms, until_ms, now_ms):
 
 
 def _tv_history(symbol, n_bars):
-    """The last `n_bars` 4h candles of BINANCE:<symbol> from TradingView (a DataFrame)."""
+    """The last `n_bars` 15m candles of BINANCE:<symbol> from TradingView (a DataFrame)."""
     from tvDatafeed import Interval, TvDatafeed    # imported here: the app runs without it
     tv = TvDatafeed()                              # anonymous, no login
     return tv.get_hist(symbol=symbol, exchange="BINANCE",
-                       interval=Interval.in_4_hour, n_bars=n_bars)
+                       interval=Interval.in_15_minute, n_bars=n_bars)
 
 
 def _fetch_tradingview(symbol, anchor_rows, from_ms, until_ms, now_ms):
     """
-    Closed 4h candles with from_ms <= open time < until_ms, in UTC milliseconds,
+    Closed 15m candles with from_ms <= open time < until_ms, in UTC milliseconds,
     joined seamlessly onto the monthly data. Raises if TradingView returns
     nothing, does not line up with the monthly candles, or leaves a gap.
     """
@@ -426,14 +426,14 @@ def _tv_shift_ms(raw, anchor_rows):
 
 
 def _fetch_klines(session, symbol, from_ms, until_ms, now_ms):
-    """Closed 4h candles with from_ms <= open time < until_ms."""
+    """Closed 15m candles with from_ms <= open time < until_ms."""
     last_error = None
     for host in API_HOSTS:
         rows, cursor = [], from_ms
         try:
             while cursor < until_ms:
                 resp = _get(session, f"{host}/api/v3/klines", params={
-                    "symbol": symbol, "interval": "4h", "startTime": cursor,
+                    "symbol": symbol, "interval": "15m", "startTime": cursor,
                     "endTime": until_ms - 1, "limit": PAGE_LIMIT})
                 if resp.status_code == 400:
                     raise InputError(f"{symbol} was not found on Binance spot")
@@ -508,7 +508,7 @@ def _get(session, url, **kwargs):
 # ---------------------------------------------------------------------------
 
 def _cache_path(symbol, tag, ext):
-    return os.path.join(CACHE_DIR, f"{symbol}_4h_{tag}.{ext}")
+    return os.path.join(CACHE_DIR, f"{symbol}_15m_{tag}.{ext}")
 
 
 def _read_tail_source(symbol):

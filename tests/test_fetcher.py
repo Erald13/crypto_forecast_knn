@@ -25,7 +25,7 @@ def ms(y, m, d, h=0):
     return int(datetime(y, m, d, h, tzinfo=timezone.utc).timestamp() * 1000)
 
 
-NOW = datetime(2026, 12, 4, 5, 30, tzinfo=timezone.utc)   # the 04:00 bar is still forming
+NOW = datetime(2026, 12, 4, 5, 35, tzinfo=timezone.utc)   # the 05:30 bar is still forming
 NOW_MS = int(NOW.timestamp() * 1000)
 FIRST_BAR = ms(2026, 1, 1)
 STAMPS = list(range(FIRST_BAR, NOW_MS, BAR))               # includes the forming bar
@@ -72,7 +72,7 @@ class FakeSession:
     def get(self, url, params=None, timeout=None, **kw):
         if "data.binance.vision/data" in url:
             self.zip_calls.append(url)
-            ym = url.rsplit("-4h-", 1)[1][:7]
+            ym = url.rsplit("-15m-", 1)[1][:7]
             year, month = map(int, ym.split("-"))
             if (year, month) < (2026, 1) or ym in self.unpublished:
                 return Resp(404)
@@ -110,8 +110,8 @@ class ParsingTests(unittest.TestCase):
 
     def test_range(self):
         today = date(2026, 12, 4)
-        self.assertEqual(fetcher.default_start(today), date(2024, 12, 1))
-        self.assertEqual(fetcher.parse_range("", "", today), (date(2024, 12, 1), today))
+        self.assertEqual(fetcher.default_start(today), date(2025, 12, 1))
+        self.assertEqual(fetcher.parse_range("", "", today), (date(2025, 12, 1), today))
         self.assertEqual(fetcher.parse_range("2020-01", "2099-01", today), (date(2020, 1, 1), today))
         self.assertEqual(fetcher.parse_range("1900-01", "2018-01", today)[0], fetcher.FIRST_MONTH)
         with self.assertRaises(fetcher.InputError):
@@ -165,19 +165,19 @@ class LoadHistoryTests(unittest.TestCase):
 
     def test_default_start_skips_months_before_listing(self):
         s = FakeSession()
-        df = self.load(s, start=None)               # 2024-12 .. 2025-12 do not exist
+        df = self.load(s, start=None)               # 2025-12 does not exist
         self.assert_complete(df)
 
     def test_date_range_filters_exactly(self):
         s = FakeSession()
         df = self.load(s, start="2026-03-10", end="2026-05-20")
-        self.assert_complete(df, first=ms(2026, 3, 10), last=ms(2026, 5, 20, 20))
+        self.assert_complete(df, first=ms(2026, 3, 10), last=ms(2026, 5, 20, 23) + 3 * BAR)
         self.assertEqual(s.api_calls, [])           # the range is fully covered by monthly files
         self.assertEqual(df.attrs["data_source"], "binance-vision")
 
     def test_month_only_end_includes_whole_month(self):
         df = self.load(FakeSession(), start="2026-02", end="2026-04")
-        self.assert_complete(df, first=ms(2026, 2, 1), last=ms(2026, 4, 30, 20))
+        self.assert_complete(df, first=ms(2026, 2, 1), last=ms(2026, 4, 30, 23) + 3 * BAR)
 
     def test_cache_avoids_repeat_requests(self):
         self.load(FakeSession())
@@ -188,7 +188,7 @@ class LoadHistoryTests(unittest.TestCase):
         self.assertEqual(len(s2.api_calls), 0)      # tail still fresh
 
     def test_old_six_column_cache_is_downloaded_again(self):
-        old_month = os.path.join(self._tmp.name, "BTCUSDT_4h_2026-02.csv")
+        old_month = os.path.join(self._tmp.name, "BTCUSDT_15m_2026-02.csv")
         with open(old_month, "w", encoding="utf-8") as fh:
             fh.write(f"{ms(2026, 2, 1)},1,2,0.5,1.5,10\n")      # cache from before order flow
         s = FakeSession()

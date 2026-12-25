@@ -8,7 +8,8 @@ K_CHOICES = [20, 50, 100]
 RSI_WEIGHT = 0.5                 # 0 = price only, 1 = RSI only
 QUANTILES = [0.10, 0.50, 0.90]   # lower limit, median, upper limit
 MIN_GAP = 30                     # candles between neighbors, avoids near-duplicates
-BACKTEST_STEP = 12               # forecast every 12 candles (2 days)
+BACKTEST_STEP = 60               # smallest gap between test forecasts (no overlapping futures)
+MAX_TESTS = 100                  # per stretch, keeps the phone responsive on 15m data
 
 
 def add_rsi(df):
@@ -25,6 +26,7 @@ def add_rsi(df):
 class AnalogKNN:
     def __init__(self, df):
         self.close = df["close"].to_numpy(float)
+        self._cache = {}             # end -> neighbors for the largest k
         log_close = np.log(self.close)
 
         # Row j describes the window ENDING at candle self.ends[j]
@@ -44,6 +46,12 @@ class AnalogKNN:
         self.future = (future - base[:, None]) / self.vol[:n_known, None]
 
     def neighbors(self, end, k):
+        """The search runs once per `end`; smaller k values reuse its first picks."""
+        if end not in self._cache:
+            self._cache[end] = self._search(end, max(K_CHOICES + [k]))
+        return self._cache[end][:k]
+
+    def _search(self, end, k):
         q = end - (SEQ_LEN - 1)
         # Only windows whose full future had already happened at time `end`
         n = q - HORIZON + 1

@@ -7,10 +7,73 @@ Binance spot pairs.
 
 ## How it works
 
-A quantile regression forest (NumPy only, `app/forecasting/qrf.py`) reads features of
-the last 500 candles (close and RSI14) and estimates flat 95% control limits (LCL and
-UCL) for the next 200 candles. There is no median forecast. It is tested on
-non-overlapping paths in the last 30% of history. At least 20,000 candles are needed.
+The app uses a **quantile regression forest** (Meinshausen, 2006), written in NumPy in
+`app/forecasting/qrf.py`, to estimate control limits for the next 200 candles (50 hours).
+An ordinary random forest averages past outcomes. A quantile forest keeps their spread,
+so it can read percentiles from them. No median or average price is forecast.
+
+### Inputs
+
+The last 500 candles of close and RSI14 are summarised as:
+
+- price change over 1, 4, 16, 50, 100, 200 and 499 candles, scaled by volatility
+- recent volatility (16, 50 and 200 candles) relative to the 500-candle volatility
+- position within the high-low range of closes (50, 200 and 500 candles)
+- RSI14 now and its 50-candle average
+
+### Targets
+
+For each past candle, the lowest and highest close over the following 200 candles,
+relative to that candle's close and divided by its volatility.
+
+### From forest to limits
+
+1. Each tree is trained on randomly drawn blocks of past cases and splits them into
+   groups (leaves) with similar outcomes.
+2. The present is sent down every tree. Past cases in the same leaf get weight, and
+   the weights are averaged over all trees.
+3. **LCL** is the weighted 2.5th percentile of the past lows. **UCL** is the weighted
+   97.5th percentile of the past highs.
+4. Both are converted back to prices using today's close and volatility.
+
+The aim is for all 200 closes to stay between the limits at least 95% of the time.
+Unlike classic SPC limits, they do not assume a stable process or normal data, and
+they are not mean plus or minus 3 sigma.
+
+### Settings (top of `qrf.py`)
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `SEQ_LEN` / `HORIZON` | 500 / 200 | Input and target length in candles |
+| `COVERAGE` | 0.95 | Target share of paths inside the limits |
+| `N_TREES` | 60 | Number of trees |
+| `MAX_DEPTH` | 6 | Deepest a tree can grow |
+| `MIN_LEAF` | 200 | Fewest training draws in a leaf |
+| `MAX_FEATURES` | 5 | Features tried at each split |
+| `N_BINS` | 32 | Candidate split points per feature |
+| `STRIDE` | 4 | Train on every 4th candle |
+
+Some screen text and tests assume 200 candles and 95%, so changing `HORIZON` or
+`COVERAGE` also means updating those.
+
+### Testing
+
+The forest is trained on the first 70% of history and tested on separate 200-candle
+periods in the last 30%. The app reports:
+
+- **Whole path inside:** share of periods where no close broke either limit
+- **Single candles inside:** share of all tested closes within the limits
+- **Average width:** UCL minus LCL as a share of price (narrower is better at equal coverage)
+- **Without the forest:** the same measures with every past case weighted equally
+
+The limits shown on screen come from a second forest trained on all completed cases.
+With the default 12 months there are only about 50 test periods, so treat coverage as
+a rough estimate.
+
+### Limitations
+
+The limits describe what happened after similar past conditions. News or a new kind of
+market can push the price well outside them. At least 20,000 candles are needed.
 
 Tests: `python -m unittest discover -s tests`
 

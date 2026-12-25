@@ -18,10 +18,8 @@ from app.ui.layout import (
     WARN,
     Tag,
     apply_background,
-    change_color,
     coin_title,
     display_name,
-    fmt_pct,
     fmt_price,
     fmt_ts,
     pair_label,
@@ -86,7 +84,7 @@ class AssetDetailScreen(Screen):
         self.content.add_widget(self._hero(pair_label(symbol), attrs))
 
         panel = ChartPanel(on_expand=lambda: self._expand())
-        panel.show_forecast(f"{name} · 50-hour projection (15m bars)", forecast)
+        panel.show_forecast(f"{name} · 50-hour limits (15m bars)", forecast)
         self.content.add_widget(panel)
 
         self.content.add_widget(make_label("Key metrics", font_size=sp(16), bold=True,
@@ -109,9 +107,6 @@ class AssetDetailScreen(Screen):
         self._on_expand(self._symbol)
 
     def _hero(self, name, attrs):
-        pct = attrs.get("pct_change")
-        colour = change_color(pct)
-
         card = BoxLayout(orientation="vertical", size_hint_y=None,
                          padding=dp(16), spacing=dp(6))
         apply_background(card, CARD)
@@ -123,12 +118,12 @@ class AssetDetailScreen(Screen):
                                    bold=True, height_dp=42))
 
         row = BoxLayout(size_hint_y=None, height=dp(28), spacing=dp(10))
-        tag = Tag(f"50h {fmt_pct(pct)}", fill=tint(colour, 0.16), text_color=colour,
+        tag = Tag("95% limits", fill=tint(UP, 0.16), text_color=UP,
                   font_size=sp(13), radius_dp=14, height_dp=28)
         tag.size_hint_x = None
         tag.width = dp(116)
         row.add_widget(tag)
-        row.add_widget(make_label(f"50h median {fmt_price(attrs.get('expected_price'))}",
+        row.add_widget(make_label(f"{fmt_price(attrs['lcl'])} to {fmt_price(attrs['ucl'])}",
                                   font_size=sp(13), color=TEXT, height_dp=28))
         card.add_widget(row)
         return card
@@ -137,13 +132,12 @@ class AssetDetailScreen(Screen):
         grid = GridLayout(cols=2, size_hint_y=None, spacing=dp(8))
         grid.bind(minimum_height=grid.setter("height"))
 
-        pct = attrs.get("pct_change")
         tiles = [
             ("Current price", fmt_price(attrs.get("last_price")), TEXT),
-            ("50h median", fmt_price(attrs.get("expected_price")), change_color(pct)),
-            ("Projected change", fmt_pct(pct), change_color(pct)),
             ("Last 15m bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
-            ("Neighbors (k)", str(attrs.get("k")), TEXT),
+            ("LCL", fmt_price(attrs.get("lcl")), DOWN),
+            ("UCL", fmt_price(attrs.get("ucl")), UP),
+            ("Model", "Quantile forest", TEXT),
             ("History candles", str(attrs.get("history_rows")), TEXT),
         ]
         for caption, value, colour in tiles:
@@ -160,12 +154,11 @@ class AssetDetailScreen(Screen):
         test = attrs["backtest"]
         card.add_widget(make_label("How it tested", font_size=sp(16), bold=True, height_dp=24))
         for text in (
-            f"{test['tests']} test forecasts on the last 15% of history.",
-            f"Median forecast error {test['mape']:.2f}%, against {test['naive_mape']:.2f}% "
-            "if the price stays the same.",
-            f"Actual price inside the limits {test['coverage']:.1f}% of the time (ideal 80%).",
-            f"Direction correct at +200 candles: {test['direction']:.1f}%.",
-            f"k-NN analogs, k={attrs['k']}, on 500 candles of close and RSI14. "
+            f"{test['tests']} separate 200-candle tests on the last 30% of history.",
+            f"Whole path inside the limits: {test['coverage']:.0f}% (target at least 95%).",
+            f"Single candles inside: {test['points']:.1f}%. Average width: {test['width']:.1f}% of price.",
+            f"Without the forest: {test['base_coverage']:.0f}% of paths inside, "
+            f"width {test['base_width']:.1f}%.",
             f"Data source: {attrs['data_source']}.",
         ):
             card.add_widget(make_paragraph(text, font_size=sp(13), color=MUTED))

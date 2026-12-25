@@ -7,12 +7,10 @@ Binance spot pairs.
 
 ## How it works
 
-The last 500 candles (volatility-scaled close shape and RSI14, weighted equally) are
-compared with earlier windows whose next 200 candles are known. The k closest, at
-least 30 candles apart, give the median and the 10% / 90% limits. k (20, 50 or 100)
-is chosen on the 70-85% stretch of history; error, coverage and direction are
-measured on the last 15%. At least 20,000 candles are needed. Settings are at the top
-of `app/forecasting/knn.py`.
+A quantile regression forest (NumPy only, `app/forecasting/qrf.py`) reads features of
+the last 500 candles (close and RSI14) and estimates flat 95% control limits (LCL and
+UCL) for the next 200 candles. There is no median forecast. It is tested on
+non-overlapping paths in the last 30% of history. At least 20,000 candles are needed.
 
 Tests: `python -m unittest discover -s tests`
 

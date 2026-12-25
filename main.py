@@ -4,7 +4,7 @@ main.py - Kivy entry point for the crypto 10-day forecast dashboard.
 Target: Vivo Y27, Android 15 (edge-to-edge), portrait, arm64-v8a.
 Packaged with Buildozer and built by GitHub Actions.
 
-Forecasts come from the k-NN analog method in app/forecasting/knn.py.
+Forecasts come from the quantile regression forest in app/forecasting/qrf.py.
 """
 
 import datetime

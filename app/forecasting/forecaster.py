@@ -1,15 +1,13 @@
 """
-50-hour (200 x 15m) forecast from the k-NN analog method in knn.py.
+Flat 95% control limits for the next 200 x 15m candles (quantile regression forest).
 
-k is chosen on the 70-85% stretch of history and the metrics are measured on the
-last 15%. forecast() returns columns timestamp, predicted_close (median), lower
-(10%), upper (90%), with the summary values in .attrs.
+forecast() returns columns timestamp, lower (LCL), upper (UCL), with the summary
+values in .attrs. There is no median or other central forecast.
 """
 import pandas as pd
 
 from app.data.cleaner import clean_ohlcv
-from app.forecasting.knn import (BACKTEST_STEP, HORIZON, K_CHOICES, MAX_TESTS,
-                                 AnalogKNN, add_rsi, evaluate)
+from app.forecasting.qrf import HORIZON, ControlLimitModel, add_rsi, evaluate
 
 MIN_ROWS = 20000                 # about 208 days of 15m candles
 CHART_HISTORY_BARS = 1000
@@ -22,32 +20,25 @@ class Forecaster:
         if n < MIN_ROWS:
             raise ValueError(f"{symbol}: need at least {MIN_ROWS} 15m candles, got {n}. "
                              "Choose an earlier 'From' date.")
-        model = AnalogKNN(df)
-        val_start, test_start = int(n * 0.70), int(n * 0.85)
-        step = max(BACKTEST_STEP, (n - test_start) // MAX_TESTS)
-        val = range(val_start, test_start - HORIZON, step)
-        test = range(test_start, n - HORIZON, step)
-        best_k = min(K_CHOICES, key=lambda k: evaluate(model, val, k)["pinball"])
-        metrics = evaluate(model, test, best_k)
+        model = ControlLimitModel(df)
+        metrics = evaluate(model, int(n * 0.70))
+        lcl, ucl = model.limits(model.fit(n - 1), n - 1)
 
-        lower, median, upper = model.predict(n - 1, best_k)
         times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]
-        out = pd.DataFrame({"timestamp": times, "predicted_close": median,
-                            "lower": lower, "upper": upper})
+        out = pd.DataFrame({"timestamp": times, "lower": lcl, "upper": ucl})
 
         source = history.attrs.get("data_source", "unknown")
         warnings = []
-        if metrics["mape"] >= metrics["naive_mape"]:
-            warnings.append("Did not beat 'price stays same' in testing.")
+        if metrics["coverage"] < 90:
+            warnings.append("Limits broke more often than planned in testing.")
         if source == "stale-cache":
             warnings.append("Showing cached data because the network is unavailable.")
 
         last = float(df["close"].iloc[-1])
         out.attrs = {
-            "symbol": symbol, "data_source": source, "k": best_k,
-            "last_price": last, "last_timestamp": df.index[-1],
-            "expected_price": float(median[-1]),
-            "pct_change": (float(median[-1]) / last - 1.0) * 100.0,
+            "symbol": symbol, "data_source": source, "last_price": last,
+            "last_timestamp": df.index[-1], "lcl": float(lcl), "ucl": float(ucl),
+            "down_pct": (lcl / last - 1.0) * 100.0, "up_pct": (ucl / last - 1.0) * 100.0,
             "recent_series": pd.DataFrame({
                 "timestamp": df.index[-CHART_HISTORY_BARS:],
                 "close": df["close"].to_numpy()[-CHART_HISTORY_BARS:]}),

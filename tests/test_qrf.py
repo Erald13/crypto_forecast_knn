@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from app.forecasting.forecaster import Forecaster
-from app.forecasting.knn import HORIZON
+from app.forecasting.qrf import HORIZON
 
 
 def frame(n):
@@ -14,12 +14,12 @@ def frame(n):
                         index=pd.date_range("2024-01-01", periods=n, freq="15min"))
 
 
-class KnnForecastTests(unittest.TestCase):
-    def test_forecast_shape_and_order(self):
+class ControlLimitTests(unittest.TestCase):
+    def test_limits_shape_and_order(self):
         out = Forecaster().forecast(frame(22000), "TEST")
         self.assertEqual(len(out), HORIZON)
-        self.assertTrue((out["lower"] <= out["predicted_close"]).all())
-        self.assertTrue((out["predicted_close"] <= out["upper"]).all())
+        self.assertTrue((out["lower"] < out["upper"]).all())
+        self.assertNotIn("predicted_close", out.columns)
 
     def test_short_history_is_rejected(self):
         with self.assertRaises(ValueError):

@@ -21,10 +21,8 @@ from app.ui.layout import (
     WARN,
     Tag,
     apply_background,
-    change_color,
     coin_title,
     display_name,
-    fmt_pct,
     fmt_price,
     fmt_ts,
     pair_label,
@@ -33,6 +31,7 @@ from app.ui.layout import (
 )
 
 SPARKLINE_HEIGHT_DP = 64
+HORIZON_BARS = 200
 TAP_SLOP_DP = 10
 
 
@@ -45,34 +44,34 @@ def _flatten(points):
 
 
 class Sparkline(Widget):
-    """Recent closes as a solid line, the projection as a dashed line, and a soft fill."""
+    """Recent closes, the flat LCL and UCL lines, and a soft fill."""
 
     def __init__(self, **kwargs):
         super().__init__(size_hint_y=None, height=dp(SPARKLINE_HEIGHT_DP), **kwargs)
         self._hist = []
-        self._pred = []
+        self._limits = []
         self.bind(pos=self._redraw, size=self._redraw)
 
-    def set_values(self, history, projection):
+    def set_values(self, history, limits):
         self._hist = list(history)
-        self._pred = list(projection)
+        self._limits = list(limits)
         self._redraw()
 
     def clear(self):
-        self._hist, self._pred = [], []
+        self._hist, self._limits = [], []
         self._redraw()
 
     def _redraw(self, *_):
         self.canvas.clear()
         if len(self._hist) < 2:
             return
-        values = self._hist + self._pred
+        values = self._hist + self._limits
         lo, hi = min(values), max(values)
         span = hi - lo if hi > lo else max(abs(hi) * 0.01, 1.0)
         lo -= span * 0.06
         hi += span * 0.06
 
-        n_hist, n_pred = len(self._hist), len(self._pred)
+        n_hist, n_pred = len(self._hist), HORIZON_BARS
         total = n_hist + n_pred - 1
         left, right = self.x + dp(2), self.right - dp(2)
         bottom, top = self.y + dp(4), self.top - dp(4)
@@ -102,12 +101,10 @@ class Sparkline(Widget):
             Color(*ACCENT)
             Line(points=_flatten(actual), width=dp(1.6))
 
-            if self._pred:
-                start = (px(n_hist - 1), py(self._hist[-1]))
-                projection = [start] + [(px(n_hist + j), py(v)) for j, v in enumerate(self._pred)]
+            if self._limits:
                 Color(*UP)
-                Line(points=_flatten(projection), width=dp(1.6),
-                     dash_length=dp(4), dash_offset=dp(2))
+                for v in self._limits:
+                    Line(points=[px(n_hist - 1), py(v), px(total), py(v)], width=dp(1.6))
 
 
 class MetricTile(BoxLayout):
@@ -288,21 +285,18 @@ class ForecastCard(BoxLayout):
         self._show(self.content_box)
 
         a = forecast.attrs
-        pct = a.get("pct_change")
-        colour = change_color(pct)
         count_up(self.price_label, a.get("last_price"), fmt_price)
-        self.change_tag.text = f"50h {fmt_pct(pct)}"
-        self.change_tag.set_fill(tint(colour, 0.16), text_color=colour)
+        self.change_tag.text = f"{a['down_pct']:+.1f} / {a['up_pct']:+.1f}%"
+        self.change_tag.set_fill(tint(ACCENT, 0.16), text_color=ACCENT)
 
         # The forecast may carry extra history for the expanded chart;
         # the card sparkline shows only the last 125 hours.
         recent = a["recent_series"]["close"].tolist()[-PREVIEW_HISTORY_BARS:]
-        projection = forecast["predicted_close"].tolist()
-        self.sparkline.set_values(recent, projection)
+        self.sparkline.set_values(recent, [a["lcl"], a["ucl"]])
 
         call = verdict(a)
         self.verdict_label.text = call["headline"]
-        self.verdict_label.color = UP if call["tone"] > 0 else DOWN if call["tone"] < 0 else TEXT
+        self.verdict_label.color = TEXT if call["tone"] > 0 else WARN
         self.verdict_detail.text = call["detail"]
 
         warnings = a.get("warnings") or []

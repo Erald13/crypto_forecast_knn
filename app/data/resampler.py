@@ -27,4 +27,4 @@ def resample_ohlcv(df, rule=TARGET_RULE):
     out = df.resample(rule, label="left", closed="left").agg(_AGG)
     out = out.dropna(subset=["open", "close"])
     out["volume"] = out["volume"].fillna(0.0)
-    return out.astype(float)
+    return out.astype(float)

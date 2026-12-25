@@ -62,4 +62,4 @@ class AssetSelector(BoxLayout):
 
     def _pick(self, symbol):
         self.set_selected(symbol)
-        self._on_select(symbol)
+        self._on_select(symbol)

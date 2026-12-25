@@ -1,7 +1,7 @@
 """
 Expanded chart screen.
 
-The chart fills the screen. It opens on the last 7 days plus the 7-day
+The chart fills the screen. It opens on the last 100 candles plus the 10-day
 projection and its confidence band. Zoom out (- or pinch) to scroll back through
 the longer history, tap Forecast to zoom in on the projection, and tap Reset to
 return to the opening view. The axis labels show the visible price range and
@@ -36,7 +36,7 @@ from app.ui.layout import (
 )
 
 HINT = "Drag to pan · pinch or +/- to zoom"
-FOCUS_BARS = 42          # history bars shown when the chart opens (7 days)
+FOCUS_BARS = 100         # history bars shown when the chart opens
 
 
 class ChartScreen(Screen):
@@ -131,10 +131,10 @@ class ChartScreen(Screen):
             focus_bars=FOCUS_BARS,
         )
 
-        pct = attrs.get("pct_change_7d")
+        pct = attrs.get("pct_change")
         self.summary_label.text = (
             f"Now {fmt_price(attrs.get('last_price'))}   "
-            f"7-day target {fmt_price(attrs.get('expected_price_7d'))} ({fmt_pct(pct)})"
+            f"10-day median {fmt_price(attrs.get('expected_price'))} ({fmt_pct(pct)})"
         )
         self._refresh_labels()
 
@@ -158,4 +158,4 @@ class ChartScreen(Screen):
         first_i = max(0, min(last, int(round(visible[0]))))
         last_i = max(0, min(last, int(round(visible[1]))))
         self.axis_start.text = "From " + fmt_ts(self._timestamps[first_i], short=True)
-        self.axis_end.text = "To " + fmt_ts(self._timestamps[last_i], short=True)
+        self.axis_end.text = "To " + fmt_ts(self._timestamps[last_i], short=True)

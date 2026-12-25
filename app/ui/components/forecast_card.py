@@ -1,21 +1,4 @@
-"""
-Coin card for the dashboard and reusable stat tiles for the detail screen.
-
-Card layout (top to bottom):
-  badge + name + subtitle        7-day change tag
-  big current price (counts up to its value)
-  sparkline: recent closes (solid) and 7-day projection (dashed)
-  verdict: one headline ("Leaning up this week") and how far to trust it
-  up/down odds bar for the horizon the headline is about
-  footer: the first warning, or a hint that the card opens the details
-
-While data loads, the body is swapped for shimmering placeholders of the same
-height, so nothing jumps when the numbers arrive. The full stat tiles and every
-horizon's odds live on the detail screen.
-
-Every child has an explicit height, and the card height is the sum of its
-children, so nothing overlaps or clips.
-"""
+"""Coin card (price, sparkline, verdict) and stat tiles."""
 
 from kivy.animation import Animation
 from kivy.graphics import Color, Line, Mesh
@@ -24,9 +7,8 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
 from app.ui.components.forecast_chart import PREVIEW_HISTORY_BARS
-from app.ui.components.odds_bar import BAR_HEIGHT_DP, OddsBar
 from app.ui.motion import Shimmer, count_up
-from app.ui.odds import horizon_result, verdict
+from app.ui.verdict import verdict
 from app.ui.layout import (
     ACCENT,
     CARD,
@@ -238,9 +220,6 @@ class ForecastCard(BoxLayout):
         verdict_box.add_widget(self.verdict_detail)
         box.add_widget(verdict_box)
 
-        self.odds_bar = OddsBar()
-        box.add_widget(self.odds_bar)
-
         self.footer = make_label("", font_size=sp(11), color=MUTED, height_dp=FOOTER_HEIGHT_DP)
         box.add_widget(self.footer)
         return box
@@ -252,7 +231,6 @@ class ForecastCard(BoxLayout):
             _slot(PRICE_HEIGHT_DP, 24, width_hint=0.45),
             _slot(SPARKLINE_HEIGHT_DP, SPARKLINE_HEIGHT_DP, radius_dp=10),
             _slot(VERDICT_HEIGHT_DP, 18, width_hint=0.7),
-            _slot(BAR_HEIGHT_DP, 10, radius_dp=5),
             _slot(FOOTER_HEIGHT_DP, 8, width_hint=0.3, radius_dp=4),
         ]
         shimmers = []
@@ -299,7 +277,6 @@ class ForecastCard(BoxLayout):
             self.verdict_label.text = "No forecast yet"
             self.verdict_label.color = MUTED
             self.verdict_detail.text = "Tap Refresh to load."
-            self.odds_bar.set_odds(None, animate=False)
             self.footer.text = ""
             if not self._loading:
                 self._stop_shimmer()
@@ -311,10 +288,10 @@ class ForecastCard(BoxLayout):
         self._show(self.content_box)
 
         a = forecast.attrs
-        pct = a.get("pct_change_7d")
+        pct = a.get("pct_change")
         colour = change_color(pct)
         count_up(self.price_label, a.get("last_price"), fmt_price)
-        self.change_tag.text = f"7d {fmt_pct(pct)}"
+        self.change_tag.text = f"10d {fmt_pct(pct)}"
         self.change_tag.set_fill(tint(colour, 0.16), text_color=colour)
 
         # The forecast may carry 30 days of history for the expanded chart;
@@ -323,13 +300,10 @@ class ForecastCard(BoxLayout):
         projection = forecast["predicted_close"].tolist()
         self.sparkline.set_values(recent, projection)
 
-        direction = a.get("direction")
-        call = verdict(direction)
+        call = verdict(a)
         self.verdict_label.text = call["headline"]
         self.verdict_label.color = UP if call["tone"] > 0 else DOWN if call["tone"] < 0 else TEXT
         self.verdict_detail.text = call["detail"]
-        shown = horizon_result(direction, call["horizon"]) if call["horizon"] else None
-        self.odds_bar.set_odds(shown)
 
         warnings = a.get("warnings") or []
         if warnings:

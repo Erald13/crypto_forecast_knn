@@ -1,5 +1,5 @@
 """
-Price and 7-day forecast chart with zoom and pan.
+Price and 10-day forecast chart with zoom and pan.
 
 ForecastChart has two uses:
   * Preview (default): fixed height, drawn only, used on the dashboard and detail screens.
@@ -40,7 +40,7 @@ from app.ui.layout import (
 )
 
 PREVIEW_HEIGHT_DP = 220
-PREVIEW_HISTORY_BARS = 42   # previews show 7 days of history
+PREVIEW_HISTORY_BARS = 100  # the k-NN input window
 MIN_VISIBLE_BARS = 8        # most zoomed-in view: 8 bars (32 hours)
 ZOOM_STEP = 1.5             # each +/- press changes the visible span by this factor
 
@@ -54,7 +54,7 @@ def _hex(color):
 LEGEND_MARKUP = (
     f"[color={_hex(ACCENT)}]Actual[/color]   "
     f"[color={_hex(UP)}]Forecast[/color]   "
-    f"[color={_hex(ACCENT)}]Shaded: ~95% range[/color]"
+    f"[color={_hex(ACCENT)}]Shaded: 10-90% range[/color]"
 )
 
 
@@ -326,7 +326,7 @@ class ForecastChart(Widget):
                     Line(points=_flatten(forecast_pts), width=dp(2),
                          dash_length=dp(6), dash_offset=dp(3))
 
-                # Marker at the 7-day target, when it is on screen.
+                # Marker at the 10-day target, when it is on screen.
                 if last_p == n_pred - 1:
                     ex, ey = px(n_hist + n_pred - 1), py(self._pred[-1])
                     r = dp(4)
@@ -389,7 +389,7 @@ class ChartPanel(BoxLayout):
                 lbl.text = ""
             return
 
-        # Previews show 7 days of history even though the forecast carries more.
+        # Previews show the 100 input candles even though the forecast carries more.
         recent = forecast.attrs["recent_series"].iloc[-PREVIEW_HISTORY_BARS:]
         self.chart.set_series(
             recent["close"].tolist(),
@@ -401,4 +401,4 @@ class ChartPanel(BoxLayout):
         self.axis_low.text = f"Low {fmt_price(low)}"
         self.axis_high.text = f"High {fmt_price(high)}"
         self.axis_start.text = fmt_ts(recent["timestamp"].iloc[0], short=True)
-        self.axis_end.text = "7-day end " + fmt_ts(forecast["timestamp"].iloc[-1], short=True)
+        self.axis_end.text = "10-day end " + fmt_ts(forecast["timestamp"].iloc[-1], short=True)

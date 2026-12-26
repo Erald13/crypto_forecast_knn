@@ -20,6 +20,7 @@ from app.ui.components.forecast_chart import (
     LEGEND_MARKUP,
     ZOOM_STEP,
     ForecastChart,
+    heat_bands,
 )
 from app.ui.layout import (
     CARD,
@@ -128,6 +129,7 @@ class ChartScreen(Screen):
             forecast["upper"].tolist(),
             focus_bars=FOCUS_BARS,
             actual=attrs.get("actual", []),
+            heat=heat_bands(forecast),
         )
 
         self.summary_label.text = (

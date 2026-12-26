@@ -31,7 +31,6 @@ from app.ui.layout import (
     CHIP,
     MUTED,
     UP,
-    WARN,
     apply_background,
     fmt_price,
     fmt_ts,
@@ -44,6 +43,16 @@ PREVIEW_HEIGHT_DP = 220
 PREVIEW_HISTORY_BARS = 500  # the model input window
 MIN_VISIBLE_BARS = 8        # most zoomed-in view: 8 bars (2 hours)
 ZOOM_STEP = 1.5             # each +/- press changes the visible span by this factor
+# (band level in %, fill colour), widest first. The layers stack, so the middle is warmest.
+HEAT_LAYERS = ((80, (1.00, 0.80, 0.25, 0.14)),
+               (50, (1.00, 0.55, 0.15, 0.22)),
+               (20, (1.00, 0.25, 0.15, 0.35)))
+
+
+def heat_bands(forecast):
+    """[(low, high, colour)] for the inner bands. Empty for forecasts saved without them."""
+    return [(forecast[f"lo{level}"].tolist(), forecast[f"hi{level}"].tolist(), colour)
+            for level, colour in HEAT_LAYERS if f"lo{level}" in forecast]
 
 
 def _hex(color):
@@ -54,7 +63,8 @@ def _hex(color):
 # Built from the palette so the legend can never drift from the chart colours.
 LEGEND_MARKUP = (
     f"[color={_hex(ACCENT)}]Actual[/color]   "
-    f"[color={_hex(UP)}]Shaded: LCL to UCL (95%)[/color]"
+    f"[color={_hex(UP)}]95% limits[/color]   "
+    f"[color=ff8c26]Warmer: nearer the middle[/color]"
 )
 
 
@@ -80,6 +90,7 @@ class ForecastChart(Widget):
         self.value_range = None              # (min, max) of the visible prices
         self._hist, self._lower, self._upper = [], [], []
         self._actual = []                    # closes that arrived after a saved forecast
+        self._heat = []                      # inner bands for the heatmap
         self._view = None                    # (lo, hi) in bar units; None = full view
         self._focus_bars = None              # history bars shown by the default view
         self._touches = {}                   # uid -> (x, y) for drag and pinch
@@ -89,7 +100,7 @@ class ForecastChart(Widget):
 
     # -- data ----------------------------------------------------------------
 
-    def set_series(self, history, lower, upper, focus_bars=None, actual=()):
+    def set_series(self, history, lower, upper, focus_bars=None, actual=(), heat=()):
         """
         Load the series. With focus_bars set, the default view shows only that
         many bars of history plus the whole forecast; the rest is reachable by
@@ -99,6 +110,7 @@ class ForecastChart(Widget):
         self._lower = list(lower)
         self._upper = list(upper)
         self._actual = list(actual)
+        self._heat = list(heat)
         self._focus_bars = focus_bars
         self._view = None
         self._apply_default_view()
@@ -106,6 +118,7 @@ class ForecastChart(Widget):
     def clear(self):
         self._hist, self._lower, self._upper = [], [], []
         self._actual = []
+        self._heat = []
         self._focus_bars = None
         self._view = None
         self._redraw()
@@ -310,12 +323,20 @@ class ForecastChart(Widget):
                         idx += [a, b, c, b, d, c]
                 Color(*BAND)
                 Mesh(vertices=verts, indices=idx, mode="triangles")
+
+                for low_band, high_band, colour in self._heat:
+                    layer = [now[0], now[1], 0, 0, now[0], now[1], 0, 0]
+                    for j in range(last_p + 1):
+                        x = px(n_hist + j)
+                        layer += [x, py(low_band[j]), 0, 0, x, py(high_band[j]), 0, 0]
+                    Color(*colour)
+                    Mesh(vertices=layer, indices=idx, mode="triangles")
                 Color(*UP)
                 for edge in edges:
                     Line(points=_flatten(edge), width=dp(1.6))
 
                 if self._actual:
-                    Color(*WARN)
+                    Color(1, 1, 1, 0.95)
                     later = [now] + [(px(n_hist + j), py(v))
                                      for j, v in enumerate(self._actual[:last_p + 1])]
                     Line(points=_flatten(later), width=dp(1.8))
@@ -383,6 +404,7 @@ class ChartPanel(BoxLayout):
             forecast["lower"].tolist(),
             forecast["upper"].tolist(),
             actual=forecast.attrs.get("actual", []),
+            heat=heat_bands(forecast),
         )
         self.axis_low.text = f"LCL at 50h {fmt_price(forecast.attrs['lcl'])}"
         self.axis_high.text = f"UCL at 50h {fmt_price(forecast.attrs['ucl'])}"

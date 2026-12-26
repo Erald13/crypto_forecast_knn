@@ -1,7 +1,7 @@
 """
 Quantile regression forest (NumPy only) for control limits.
 
-Input: features summarising the last 500 candles of close and RSI14.
+Input: features summarising the last 1000 candles of close and RSI14.
 Targets: the price change after each of the next 200 candles, volatility scaled.
 LCL / UCL are per-candle percentiles of those changes, weighted by how often past
 cases share a leaf with the present (Meinshausen, 2006).
@@ -12,10 +12,12 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 from app import progress
 
-SEQ_LEN, HORIZON, RSI_PERIOD = 500, 200, 14
+SEQ_LEN, HORIZON, RSI_PERIOD = 1000, 200, 14
+ROC_PERIOD = 9
 COVERAGE = 0.95                  # chance that the price at a given candle is inside (target)
+HEAT_LEVELS = (80, 50, 20)       # inner bands, in percent, for the heatmap
 N_TREES, MAX_DEPTH, MIN_LEAF = 60, 6, 200
-SPLIT_STEPS = [9, 49, 99, 199]   # candles ahead (minus 1) that guide the tree splits
+SPLIT_STEPS = list(range(9, HORIZON, 10))   # candles 10, 20, ..., 200 guide the tree splits
 MAX_FEATURES, N_BINS = 5, 32
 STRIDE = 4                       # train on every 4th candle (neighbors are near duplicates)
 
@@ -34,13 +36,14 @@ def add_rsi(df):
 def _features(df, lc):
     r = lc.diff()
     vol = r.rolling(SEQ_LEN - 1).std() + 1e-8
-    cols = [(lc - lc.shift(w)) / (vol * np.sqrt(w)) for w in (1, 4, 16, 50, 100, 200, 499)]
+    cols = [(lc - lc.shift(w)) / (vol * np.sqrt(w)) for w in (1, 4, 16, 50, 100, 200, 499, SEQ_LEN - 1)]
     cols += [r.rolling(w).std() / vol for w in (16, 50, 200)]
-    for w in (50, 200, 500):
+    for w in (50, 200, 500, SEQ_LEN):
         low, high = lc.rolling(w).min(), lc.rolling(w).max()
         cols.append((lc - low) / (high - low + 1e-12))
     rsi = df["rsi14"].reset_index(drop=True) / 100
     cols += [rsi, rsi.rolling(50).mean()]
+    cols.append(np.expm1(lc - lc.shift(ROC_PERIOD)))     # rate of change: close / close 9 ago - 1
     return np.column_stack([c.to_numpy(float) for c in cols]), vol.to_numpy()
 
 
@@ -137,12 +140,12 @@ class ControlLimitModel:
         forest.sorted = np.take_along_axis(by_step, forest.order, axis=1)
         return forest
 
-    def limits(self, forest, t, weights=None):
+    def limits(self, forest, t, weights=None, coverage=COVERAGE):
         """(LCL, UCL) price arrays, one value for each of the 200 candles after t."""
         w = forest.weights(self.X[t]) if weights is None else weights
         total = np.cumsum(w[forest.order], axis=1)
         steps = np.arange(HORIZON)
-        tail = (1 - COVERAGE) / 2
+        tail = (1 - coverage) / 2
         bands = []
         for q in (tail, 1 - tail):
             i = np.minimum((total < q * total[:, -1:]).sum(axis=1), len(w) - 1)

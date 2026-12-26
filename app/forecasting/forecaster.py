@@ -8,8 +8,10 @@ import pandas as pd
 
 from app import progress
 from app.data.cleaner import clean_ohlcv
-from app.forecasting.qrf import HORIZON, ControlLimitModel, add_rsi, evaluate
+from app.forecasting.mlp import MLPModel
+from app.forecasting.qrf import HEAT_LEVELS, HORIZON, ControlLimitModel, add_rsi, evaluate
 
+MODEL = "mlp"                   # "mlp" or "qrf"
 MIN_ROWS = 20000                 # about 208 days of 15m candles
 CHART_HISTORY_BARS = 1500
 
@@ -22,14 +24,17 @@ class Forecaster:
         if n < MIN_ROWS:
             raise ValueError(f"{symbol}: need at least {MIN_ROWS} 15m candles, got {n}. "
                              "Choose an earlier 'From' date.")
-        model = ControlLimitModel(df)
+        model = MLPModel(df) if MODEL == "mlp" else ControlLimitModel(df)
         metrics = evaluate(model, int(n * 0.70))
         progress.stage = "final model"
-        lcl, ucl = model.limits(model.fit(n - 1), n - 1)
+        final = model.fit(n - 1)
+        lcl, ucl = model.limits(final, n - 1)
 
         times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]
         out = pd.DataFrame({"timestamp": times,
                             "lower": lcl, "upper": ucl})
+        for level in HEAT_LEVELS:
+            out[f"lo{level}"], out[f"hi{level}"] = model.limits(final, n - 1, coverage=level / 100)
 
         source = history.attrs.get("data_source", "unknown")
         warnings = []
@@ -40,6 +45,7 @@ class Forecaster:
 
         last = float(df["close"].iloc[-1])
         out.attrs = {
+            "model": "Quantile MLP" if MODEL == "mlp" else "Quantile forest",
             "symbol": symbol, "data_source": source, "last_price": last,
             "last_timestamp": df.index[-1], "lcl": float(lcl[-1]), "ucl": float(ucl[-1]),   # at the last candle
             "down_pct": (lcl[-1] / last - 1.0) * 100.0, "up_pct": (ucl[-1] / last - 1.0) * 100.0,

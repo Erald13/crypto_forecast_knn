@@ -137,7 +137,7 @@ class AssetDetailScreen(Screen):
             ("Last 15m bar", fmt_ts(attrs.get("last_timestamp")), TEXT),
             ("LCL at 50h", fmt_price(attrs.get("lcl")), DOWN),
             ("UCL at 50h", fmt_price(attrs.get("ucl")), UP),
-            ("Model", "Quantile forest", TEXT),
+            ("Model", attrs.get("model", "Quantile forest"), TEXT),
             ("History candles", str(attrs.get("history_rows")), TEXT),
         ]
         for caption, value, colour in tiles:

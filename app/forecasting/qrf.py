@@ -146,18 +146,11 @@ class ControlLimitModel:
 
 
 def evaluate(model, test_start):
-    """Test on non-overlapping paths, against equal-weight history (no forest)."""
+    """Share of tested closes inside the limits, on non-overlapping paths."""
     forest = model.fit(test_start)
-    equal = np.ones(len(forest.Y))
-    rows = []
+    inside = []
     for t in range(test_start, len(model.close) - HORIZON, HORIZON):
         path = model.close[t + 1:t + HORIZON + 1]
-        row = []
-        for w in (None, equal):
-            lcl, ucl = model.limits(forest, t, w)
-            inside = (path >= lcl) & (path <= ucl)
-            row += [inside.mean(), inside.all(), np.mean(ucl - lcl) / model.close[t]]
-        rows.append(row)
-    m = 100 * np.mean(np.array(rows, dtype=float), axis=0)
-    keys = ("points", "paths", "width", "base_points", "base_paths", "base_width")
-    return dict(zip(keys, map(float, m)), tests=len(rows))
+        lcl, ucl = model.limits(forest, t)
+        inside.append(np.mean((path >= lcl) & (path <= ucl)))
+    return {"points": float(100 * np.mean(inside)), "tests": len(inside)}

@@ -156,10 +156,6 @@ class AssetDetailScreen(Screen):
         for text in (
             f"{test['tests']} separate 200-candle tests on the last 30% of history.",
             f"Candles inside the band: {test['points']:.1f}% (target 95%).",
-            f"Whole 200-candle path inside: {test['paths']:.0f}%. "
-            f"Average width: {test['width']:.1f}% of price.",
-            f"Without the forest: {test['base_points']:.1f}% of candles inside, "
-            f"width {test['base_width']:.1f}%.",
             f"Data source: {attrs['data_source']}.",
         ):
             card.add_widget(make_paragraph(text, font_size=sp(13), color=MUTED))

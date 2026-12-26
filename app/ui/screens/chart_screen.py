@@ -127,6 +127,7 @@ class ChartScreen(Screen):
             forecast["lower"].tolist(),
             forecast["upper"].tolist(),
             focus_bars=FOCUS_BARS,
+            actual=attrs.get("actual", []),
         )
 
         self.summary_label.text = (

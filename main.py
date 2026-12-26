@@ -31,6 +31,7 @@ from kivy.uix.scrollview import ScrollView
 _IMPORT_ERROR = None
 try:
     from app import config
+    from app.data import storage
     from app.data.fetcher import (
         InputError,
         default_start,
@@ -189,6 +190,7 @@ class CryptoForecastApp(App):
         self.root_container = None
         self.forecaster = None
         self._forecasts = {}
+        self._histories = {}          # candles in memory, per symbol
         self._request = None          # validated: {"symbols": [...], "start": str|None, "end": str|None}
         self._busy = False
         self._retry_action = self._bootstrap
@@ -240,6 +242,7 @@ class CryptoForecastApp(App):
                 on_refresh=self.refresh_forecasts,
                 on_asset_selected=self.open_asset,
                 on_expand=self.open_chart,
+                on_action=self.run_action,
                 default_request={
                     "tickers": " ".join(symbols),
                     "start": default_start().strftime("%Y-%m"),
@@ -405,6 +408,7 @@ class CryptoForecastApp(App):
                 try:
                     history = load_history(symbol, start=request["start"],
                                            end=request["end"])
+                    self._histories[symbol] = history
                     forecasts[symbol] = self.forecaster.forecast(history, symbol)
                 except Exception:
                     tb = traceback.format_exc()
@@ -435,6 +439,97 @@ class CryptoForecastApp(App):
             except Exception:
                 log_error("set_busy(false)", traceback.format_exc())
             self._report_error("render", "Dashboard update failed")
+
+    # -- train / save / load ------------------------------------------------
+
+    def run_action(self, action, typed):
+        """action: train, save_data, load_data, save_forecast or load_forecast."""
+        self._retry_action = lambda: self.run_action(action, typed)
+        try:
+            if self._busy:
+                return
+            try:
+                self._request = self._validate_request(typed)
+            except InputError as exc:
+                self.dashboard.show_input_error(exc)
+                return
+            symbols = self._request["symbols"]
+            self._save_symbols(symbols)
+            self._busy = True
+            self.dashboard.set_assets(symbols)
+            self.dashboard.set_busy(True)
+            self.dashboard.show_message(f"Working: {action.replace('_', ' ')}...")
+            threading.Thread(target=self._action_worker,
+                             args=(action, self._request), daemon=True).start()
+        except Exception:
+            self._busy = False
+            self._report_error(f"action-start:{action}", "Could not start")
+
+    def _action_worker(self, action, request):
+        folder = os.path.join(self.user_data_dir, "saved")
+        failures, done = {}, []
+        forecasts = {s: f for s, f in self._forecasts.items() if s in request["symbols"]}
+        for symbol in request["symbols"]:
+            try:
+                if action == "train":
+                    history = self._histories.get(symbol)
+                    if history is None:
+                        history = load_history(symbol, start=request["start"],
+                                               end=request["end"])
+                        self._histories[symbol] = history
+                    forecasts[symbol] = self.forecaster.forecast(history, symbol)
+                elif action == "save_data":
+                    if symbol not in self._histories:
+                        raise ValueError("No data in memory. Tap Refresh or Train first.")
+                    storage.save_data(folder, symbol, self._histories[symbol])
+                elif action == "load_data":
+                    self._histories[symbol] = storage.load_data(folder, symbol)
+                    forecasts.pop(symbol, None)
+                elif action == "save_forecast":
+                    if symbol not in forecasts:
+                        raise ValueError("No forecast yet. Tap Train first.")
+                    storage.save_forecast(folder, symbol, forecasts[symbol])
+                elif action == "load_forecast":
+                    saved = storage.load_forecast(folder, symbol)
+                    history = self._updated_history(folder, symbol, saved)
+                    self._histories[symbol] = history
+                    forecasts[symbol] = storage.compare(saved, history)
+                done.append(symbol)
+            except Exception:
+                tb = traceback.format_exc()
+                log_error(f"{action}:{symbol}", tb)
+                failures[symbol] = tb
+
+        def finish(_dt):
+            self._on_refresh_done(forecasts, failures)
+            if done:
+                self.dashboard.show_message(
+                    f"Done: {action.replace('_', ' ')} ({', '.join(done)})")
+
+        Clock.schedule_once(finish, 0)
+
+    def _updated_history(self, folder, symbol, forecast):
+        """Saved data (if any) plus the newest candles. Works offline with saved data."""
+        try:
+            old = storage.load_data(folder, symbol)
+        except FileNotFoundError:
+            old = None
+        first = old.index[-1] if old is not None else forecast["timestamp"].iloc[0]
+        start = (first - datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+        try:
+            new = load_history(symbol, start=start)
+        except Exception:
+            if old is None:
+                raise
+            log_error(f"update:{symbol}", traceback.format_exc())
+            return old
+        if old is not None:
+            old.attrs, attrs = {}, new.attrs
+            new.attrs = {}
+            new = new.combine_first(old)
+            new.attrs = attrs
+        storage.save_data(folder, symbol, new)
+        return new
 
     # -- error reporting ----------------------------------------------------
 

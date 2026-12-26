@@ -31,6 +31,7 @@ from app.ui.layout import (
     CHIP,
     MUTED,
     UP,
+    WARN,
     apply_background,
     fmt_price,
     fmt_ts,
@@ -78,6 +79,7 @@ class ForecastChart(Widget):
         self.on_view_changed = None          # callable, set by ChartScreen
         self.value_range = None              # (min, max) of the visible prices
         self._hist, self._lower, self._upper = [], [], []
+        self._actual = []                    # closes that arrived after a saved forecast
         self._view = None                    # (lo, hi) in bar units; None = full view
         self._focus_bars = None              # history bars shown by the default view
         self._touches = {}                   # uid -> (x, y) for drag and pinch
@@ -87,7 +89,7 @@ class ForecastChart(Widget):
 
     # -- data ----------------------------------------------------------------
 
-    def set_series(self, history, lower, upper, focus_bars=None):
+    def set_series(self, history, lower, upper, focus_bars=None, actual=()):
         """
         Load the series. With focus_bars set, the default view shows only that
         many bars of history plus the whole forecast; the rest is reachable by
@@ -96,12 +98,14 @@ class ForecastChart(Widget):
         self._hist = list(history)
         self._lower = list(lower)
         self._upper = list(upper)
+        self._actual = list(actual)
         self._focus_bars = focus_bars
         self._view = None
         self._apply_default_view()
 
     def clear(self):
         self._hist, self._lower, self._upper = [], [], []
+        self._actual = []
         self._focus_bars = None
         self._view = None
         self._redraw()
@@ -237,6 +241,7 @@ class ForecastChart(Widget):
             visible_prices += self._hist[first_h:last_h + 1]
         if last_p >= first_p:
             visible_prices += self._lower[first_p:last_p + 1] + self._upper[first_p:last_p + 1]
+            visible_prices += self._actual[first_p:last_p + 1]
         if not visible_prices:
             return
 
@@ -309,6 +314,12 @@ class ForecastChart(Widget):
                 for edge in edges:
                     Line(points=_flatten(edge), width=dp(1.6))
 
+                if self._actual:
+                    Color(*WARN)
+                    later = [now] + [(px(n_hist + j), py(v))
+                                     for j, v in enumerate(self._actual[:last_p + 1])]
+                    Line(points=_flatten(later), width=dp(1.8))
+
 
 class ChartPanel(BoxLayout):
     """Card with title (and optional Expand button), preview plot, axis rows, and legend."""
@@ -371,6 +382,7 @@ class ChartPanel(BoxLayout):
             recent["close"].tolist(),
             forecast["lower"].tolist(),
             forecast["upper"].tolist(),
+            actual=forecast.attrs.get("actual", []),
         )
         self.axis_low.text = f"LCL at 50h {fmt_price(forecast.attrs['lcl'])}"
         self.axis_high.text = f"UCL at 50h {fmt_price(forecast.attrs['ucl'])}"

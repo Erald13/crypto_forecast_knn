@@ -100,11 +100,12 @@ class SummaryCard(BoxLayout):
 
 class DashboardScreen(Screen):
     def __init__(self, assets, on_refresh, on_asset_selected, on_expand=None,
-                 default_request=None, **kwargs):
+                 default_request=None, on_action=None, **kwargs):
         super().__init__(**kwargs)
         self.assets = list(assets)
         self.focus_symbol = self.assets[0]
         self._on_refresh = on_refresh
+        self._on_action = on_action
         self._on_asset_selected = on_asset_selected
         self._on_expand = on_expand or (lambda symbol: None)
         self._forecasts = {}
@@ -192,6 +193,21 @@ class DashboardScreen(Screen):
         self.end_input.bind(text=self._update_range_text)
         self._update_range_text()
 
+        # Train, save and load.
+        self.action_buttons = []
+        for row_items in (
+            (("Train", "train"), ("Save data", "save_data"), ("Load data", "load_data")),
+            (("Save forecast", "save_forecast"), ("Load forecast", "load_forecast")),
+        ):
+            row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+            for text, action in row_items:
+                button = make_button(
+                    text, on_release=lambda *_, a=action: self._on_action_pressed(a),
+                    color=CARD_HI, height_dp=36, font_size=sp(13))
+                self.action_buttons.append(button)
+                row.add_widget(button)
+            root.add_widget(row)
+
         scroll, self.content = scroll_column()
         self.summary = SummaryCard()
         self.chart_panel = ChartPanel(on_expand=lambda: self._on_expand(self.focus_symbol))
@@ -229,6 +245,8 @@ class DashboardScreen(Screen):
             button.disabled = self._busy
         for field in self._fields:
             field.disabled = self._busy
+        for button in self.action_buttons:
+            button.disabled = self._busy
         for card in self.cards.values():
             card.set_loading(self._busy)
 
@@ -258,6 +276,10 @@ class DashboardScreen(Screen):
         self.status_label.color = DOWN
         self.status_label.text = self._input_error
         self._set_panel(True)
+
+    def show_message(self, text):
+        self.status_label.color = MUTED
+        self.status_label.text = text
 
     def render(self, forecasts):
         self._forecasts = dict(forecasts)
@@ -344,6 +366,13 @@ class DashboardScreen(Screen):
         # Close first: if the text is invalid, show_input_error() reopens the panel.
         self._set_panel(False)
         self._on_refresh(self._request())
+
+    def _on_action_pressed(self, action):
+        if self._busy or self._on_action is None:
+            return
+        self._input_error = None
+        self._set_panel(False)
+        self._on_action(action, self._request())
 
     def _on_focus_change(self, symbol):
         self.focus_symbol = symbol

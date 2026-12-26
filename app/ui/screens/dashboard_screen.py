@@ -100,12 +100,14 @@ class SummaryCard(BoxLayout):
 
 class DashboardScreen(Screen):
     def __init__(self, assets, on_refresh, on_asset_selected, on_expand=None,
-                 default_request=None, on_action=None, **kwargs):
+                 default_request=None, on_action=None, on_switch_model=None,
+                 model_name="MLP", **kwargs):
         super().__init__(**kwargs)
         self.assets = list(assets)
         self.focus_symbol = self.assets[0]
         self._on_refresh = on_refresh
         self._on_action = on_action
+        self._on_switch_model = on_switch_model
         self._on_asset_selected = on_asset_selected
         self._on_expand = on_expand or (lambda symbol: None)
         self._forecasts = {}
@@ -208,6 +210,14 @@ class DashboardScreen(Screen):
                 row.add_widget(button)
             root.add_widget(row)
 
+        # Model switch, at the end of the second row.
+        self.model_btn = make_button(f"Model: {model_name}",
+                                     on_release=self._on_model_pressed,
+                                     color=CARD_HI, height_dp=36, font_size=sp(13))
+        self.model_btn.set_fill(CARD_HI, text_color=ACCENT)
+        self.action_buttons.append(self.model_btn)    # disabled while busy
+        row.add_widget(self.model_btn)
+
         scroll, self.content = scroll_column()
         self.summary = SummaryCard()
         self.chart_panel = ChartPanel(on_expand=lambda: self._on_expand(self.focus_symbol))
@@ -276,6 +286,9 @@ class DashboardScreen(Screen):
         self.status_label.color = DOWN
         self.status_label.text = self._input_error
         self._set_panel(True)
+
+    def set_model_name(self, name):
+        self.model_btn.text = f"Model: {name}"
 
     def show_message(self, text):
         self.status_label.color = MUTED
@@ -373,6 +386,11 @@ class DashboardScreen(Screen):
         self._input_error = None
         self._set_panel(False)
         self._on_action(action, self._request())
+
+    def _on_model_pressed(self, *_):
+        if self._busy or self._on_switch_model is None:
+            return
+        self._on_switch_model()
 
     def _on_focus_change(self, symbol):
         self.focus_symbol = symbol

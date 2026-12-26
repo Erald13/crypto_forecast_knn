@@ -40,7 +40,7 @@ try:
         parse_symbols,
         set_cache_dir,
     )
-    from app.forecasting.forecaster import Forecaster
+    from app.forecasting.forecaster import MODEL_NAMES, Forecaster
     from app.ui.screens.asset_detail_screen import AssetDetailScreen
     from app.ui.screens.dashboard_screen import DashboardScreen
     from app.ui.screens.chart_screen import ChartScreen
@@ -235,7 +235,7 @@ class CryptoForecastApp(App):
 
         if not self.screen_manager.has_screen("dashboard"):
             if self.forecaster is None:
-                self.forecaster = Forecaster()
+                self.forecaster = Forecaster(self._saved_model())
             symbols = self._saved_symbols()
             dashboard = DashboardScreen(
                 name="dashboard",
@@ -244,6 +244,8 @@ class CryptoForecastApp(App):
                 on_asset_selected=self.open_asset,
                 on_expand=self.open_chart,
                 on_action=self.run_action,
+                on_switch_model=self.switch_model,
+                model_name=MODEL_NAMES[self.forecaster.model],
                 default_request={
                     "tickers": " ".join(symbols),
                     "start": default_start().strftime("%Y-%m"),
@@ -373,24 +375,54 @@ class CryptoForecastApp(App):
     def _prefs_path(self):
         return os.path.join(self.user_data_dir, "prefs.json")
 
+    def _load_prefs(self):
+        try:
+            with open(self._prefs_path(), encoding="utf-8") as fh:
+                prefs = json.load(fh)
+            return prefs if isinstance(prefs, dict) else {}
+        except Exception:
+            return {}                     # no file yet, or unreadable
+
+    def _save_pref(self, key, value):
+        """Change one setting and keep the others."""
+        try:
+            prefs = self._load_prefs()
+            prefs[key] = value
+            with open(self._prefs_path(), "w", encoding="utf-8") as fh:
+                json.dump(prefs, fh)
+        except Exception:
+            log_error("save-prefs", traceback.format_exc())
+
+    def _saved_model(self):
+        model = self._load_prefs().get("model")
+        return model if model in ("mlp", "qrf") else Forecaster().model
+
+    def switch_model(self):
+        """Toggle between the MLP and the forest. Takes effect on the next run."""
+        try:
+            if self._busy:
+                return
+            self.forecaster.model = "qrf" if self.forecaster.model == "mlp" else "mlp"
+            self._save_pref("model", self.forecaster.model)
+            name = MODEL_NAMES[self.forecaster.model]
+            self.dashboard.set_model_name(name)
+            self.dashboard.show_message(f"{name} selected. Tap Train to update forecasts.")
+        except Exception:
+            self._report_error("switch-model", "Could not switch model")
+
     def _saved_symbols(self):
         """The tickers used last time, so the app opens on the user's own coins."""
         try:
-            with open(self._prefs_path(), encoding="utf-8") as fh:
-                saved = json.load(fh).get("tickers") or []
+            saved = self._load_prefs().get("tickers") or []
             symbols = parse_symbols(" ".join(saved), limit=config.MAX_TICKERS)
             if symbols:
                 return list(symbols)
         except Exception:
-            pass                          # no file yet, or unreadable: use the defaults
+            pass                          # bad saved tickers: use the defaults
         return list(config.ASSETS)
 
     def _save_symbols(self, symbols):
-        try:
-            with open(self._prefs_path(), "w", encoding="utf-8") as fh:
-                json.dump({"tickers": list(symbols)}, fh)
-        except Exception:
-            log_error("save-prefs", traceback.format_exc())
+        self._save_pref("tickers", list(symbols))
 
     @staticmethod
     def _validate_request(typed):

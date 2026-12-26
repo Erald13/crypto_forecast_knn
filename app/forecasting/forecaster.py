@@ -1,5 +1,5 @@
 """
-Per-candle 95% limits for the next 200 x 15m candles (quantile regression forest).
+Per-candle 95% limits for the next 200 x 15m candles (quantile MLP or forest).
 
 forecast() returns columns timestamp, lower (LCL), upper (UCL), with the summary
 values in .attrs. There is no median or other central forecast.
@@ -11,12 +11,16 @@ from app.data.cleaner import clean_ohlcv
 from app.forecasting.mlp import MLPModel
 from app.forecasting.qrf import HEAT_LEVELS, HORIZON, ControlLimitModel, add_rsi, evaluate
 
-MODEL = "mlp"                   # "mlp" or "qrf"
+MODEL = "qrf"                   # default model
+MODEL_NAMES = {"mlp": "MLP", "qrf": "Forest"}
 MIN_ROWS = 20000                 # about 208 days of 15m candles
 CHART_HISTORY_BARS = 1500
 
 
 class Forecaster:
+    def __init__(self, model=MODEL):
+        self.model = model           # "mlp" or "qrf"
+
     def forecast(self, history, symbol="ASSET"):
         progress.report("preparing data")
         df = add_rsi(clean_ohlcv(history))
@@ -24,7 +28,8 @@ class Forecaster:
         if n < MIN_ROWS:
             raise ValueError(f"{symbol}: need at least {MIN_ROWS} 15m candles, got {n}. "
                              "Choose an earlier 'From' date.")
-        model = MLPModel(df) if MODEL == "mlp" else ControlLimitModel(df)
+        kind = self.model
+        model = MLPModel(df) if kind == "mlp" else ControlLimitModel(df)
         metrics = evaluate(model, int(n * 0.70))
         progress.stage = "final model"
         final = model.fit(n - 1)
@@ -48,7 +53,7 @@ class Forecaster:
 
         last = float(df["close"].iloc[-1])
         out.attrs = {
-            "model": "Quantile MLP" if MODEL == "mlp" else "Quantile forest",
+            "model": "Quantile MLP" if kind == "mlp" else "Quantile forest",
             "p_up": p_up,
             "symbol": symbol, "data_source": source, "last_price": last,
             "last_timestamp": df.index[-1], "lcl": float(lcl[-1]), "ucl": float(ucl[-1]),   # at the last candle

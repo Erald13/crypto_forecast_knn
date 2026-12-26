@@ -15,6 +15,7 @@ from app import progress
 SEQ_LEN, HORIZON, RSI_PERIOD = 1000, 200, 14
 ROC_PERIOD = 9
 COVERAGE = 0.95                  # chance that the price at a given candle is inside (target)
+UP_STEPS = [39, 99, 199]         # P(up) after 40, 100, 200 candles (10, 25, 50 hours)
 HEAT_LEVELS = (80, 50, 20)       # inner bands, in percent, for the heatmap
 N_TREES, MAX_DEPTH, MIN_LEAF = 60, 6, 200
 SPLIT_STEPS = list(range(9, HORIZON, 10))   # candles 10, 20, ..., 200 guide the tree splits
@@ -138,7 +139,12 @@ class ControlLimitModel:
         by_step = np.ascontiguousarray(paths.T)          # one row per future candle
         forest.order = np.argsort(by_step, axis=1)
         forest.sorted = np.take_along_axis(by_step, forest.order, axis=1)
+        forest.up = paths[:, UP_STEPS] > 0               # did each past case end higher?
         return forest
+
+    def up_probability(self, forest, t):
+        """Weighted share of past cases that ended higher, one value per UP_STEPS."""
+        return forest.weights(self.X[t]) @ forest.up
 
     def limits(self, forest, t, weights=None, coverage=COVERAGE):
         """(LCL, UCL) price arrays, one value for each of the 200 candles after t."""
@@ -157,11 +163,18 @@ def evaluate(model, test_start):
     """Share of tested closes inside the limits, on non-overlapping paths."""
     progress.stage = "test model"
     forest = model.fit(test_start)
-    inside = []
+    inside, guesses, actual = [], [], []
     starts = range(test_start, len(model.close) - HORIZON, HORIZON)
     for number, t in enumerate(starts, 1):
         progress.report(f"backtest {number}/{len(starts)}")
         path = model.close[t + 1:t + HORIZON + 1]
         lcl, ucl = model.limits(forest, t)
         inside.append(np.mean((path >= lcl) & (path <= ucl)))
-    return {"points": float(100 * np.mean(inside)), "tests": len(inside)}
+        guesses.append(model.up_probability(forest, t) > 0.5)
+        actual.append(path[UP_STEPS] > model.close[t])
+    actual = np.array(actual)
+    correct = 100 * np.mean(np.array(guesses) == actual, axis=0)
+    share_up = 100 * actual.mean(axis=0)
+    common = np.maximum(share_up, 100 - share_up)    # always guessing the usual direction
+    return {"points": float(100 * np.mean(inside)), "tests": len(inside),
+            "direction": list(zip(correct.tolist(), common.tolist()))}

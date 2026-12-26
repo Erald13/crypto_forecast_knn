@@ -92,6 +92,8 @@ class AssetDetailScreen(Screen):
         self.content.add_widget(self._metrics_grid(attrs))
 
         self.content.add_widget(self._test_card(attrs))
+        if attrs.get("p_up"):
+            self.content.add_widget(self._direction_card(attrs))
 
         for warning in attrs.get("warnings") or []:
             self.content.add_widget(make_paragraph(warning, font_size=sp(13), color=WARN))
@@ -145,6 +147,23 @@ class AssetDetailScreen(Screen):
             tile.set_value(value, colour)
             grid.add_widget(tile)
         return grid
+
+    def _direction_card(self, attrs):
+        card = BoxLayout(orientation="vertical", size_hint_y=None,
+                         padding=dp(16), spacing=dp(8))
+        apply_background(card, CARD)
+        card.bind(minimum_height=card.setter("height"))
+        card.add_widget(make_label("Direction lean", font_size=sp(16), bold=True, height_dp=24))
+        tested = attrs["backtest"].get("direction", [])
+        for hours, p_up, (correct, common) in zip((10, 25, 50), attrs["p_up"], tested):
+            card.add_widget(make_paragraph(
+                f"{hours}h: {p_up:.0f}% chance of being higher. "
+                f"Tests correct {correct:.0f}% (usual direction {common:.0f}%).",
+                font_size=sp(13), color=MUTED))
+        card.add_widget(make_paragraph(
+            "If tests are not clearly above the usual direction, ignore the lean.",
+            font_size=sp(12), color=WARN))
+        return card
 
     def _test_card(self, attrs):
         card = BoxLayout(orientation="vertical", size_hint_y=None,

@@ -64,7 +64,8 @@ def _hex(color):
 LEGEND_MARKUP = (
     f"[color={_hex(ACCENT)}]Actual[/color]   "
     f"[color={_hex(UP)}]95% limits[/color]   "
-    f"[color=ff8c26]Warmer: nearer the middle[/color]"
+    f"[color=ff8c26]Warmer: nearer the middle[/color]   "
+    f"[color=cca6ff]Dashed: median[/color]"
 )
 
 
@@ -91,6 +92,7 @@ class ForecastChart(Widget):
         self._hist, self._lower, self._upper = [], [], []
         self._actual = []                    # closes that arrived after a saved forecast
         self._heat = []                      # inner bands for the heatmap
+        self._median = []                    # 50th percentile, drawn dashed
         self._view = None                    # (lo, hi) in bar units; None = full view
         self._focus_bars = None              # history bars shown by the default view
         self._touches = {}                   # uid -> (x, y) for drag and pinch
@@ -100,7 +102,7 @@ class ForecastChart(Widget):
 
     # -- data ----------------------------------------------------------------
 
-    def set_series(self, history, lower, upper, focus_bars=None, actual=(), heat=()):
+    def set_series(self, history, lower, upper, focus_bars=None, actual=(), heat=(), median=()):
         """
         Load the series. With focus_bars set, the default view shows only that
         many bars of history plus the whole forecast; the rest is reachable by
@@ -111,6 +113,7 @@ class ForecastChart(Widget):
         self._upper = list(upper)
         self._actual = list(actual)
         self._heat = list(heat)
+        self._median = list(median)
         self._focus_bars = focus_bars
         self._view = None
         self._apply_default_view()
@@ -119,6 +122,7 @@ class ForecastChart(Widget):
         self._hist, self._lower, self._upper = [], [], []
         self._actual = []
         self._heat = []
+        self._median = []
         self._focus_bars = None
         self._view = None
         self._redraw()
@@ -335,6 +339,13 @@ class ForecastChart(Widget):
                 for edge in edges:
                     Line(points=_flatten(edge), width=dp(1.6))
 
+                if self._median:
+                    Color(0.80, 0.65, 1.00, 1)
+                    line = [now] + [(px(n_hist + j), py(v))
+                                    for j, v in enumerate(self._median[:last_p + 1])]
+                    for k in range(0, len(line) - 1, 6):     # 4 candles drawn, 2 skipped
+                        Line(points=_flatten(line[k:k + 5]), width=dp(1.4))
+
                 if self._actual:
                     Color(1, 1, 1, 0.95)
                     later = [now] + [(px(n_hist + j), py(v))
@@ -405,6 +416,7 @@ class ChartPanel(BoxLayout):
             forecast["upper"].tolist(),
             actual=forecast.attrs.get("actual", []),
             heat=heat_bands(forecast),
+            median=forecast["median"].tolist() if "median" in forecast else [],
         )
         self.axis_low.text = f"LCL at 50h {fmt_price(forecast.attrs['lcl'])}"
         self.axis_high.text = f"UCL at 50h {fmt_price(forecast.attrs['ucl'])}"

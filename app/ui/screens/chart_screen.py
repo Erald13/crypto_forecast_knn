@@ -130,6 +130,7 @@ class ChartScreen(Screen):
             focus_bars=FOCUS_BARS,
             actual=attrs.get("actual", []),
             heat=heat_bands(forecast),
+            median=forecast["median"].tolist() if "median" in forecast else [],
         )
 
         self.summary_label.text = (

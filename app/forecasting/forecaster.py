@@ -36,6 +36,9 @@ class Forecaster:
         for level in HEAT_LEVELS:
             out[f"lo{level}"], out[f"hi{level}"] = model.limits(final, n - 1, coverage=level / 100)
 
+        out["median"] = model.limits(final, n - 1, coverage=0.0)[0]
+        p_up = [float(100 * p) for p in model.up_probability(final, n - 1)]
+
         source = history.attrs.get("data_source", "unknown")
         warnings = []
         if metrics["points"] < 90:
@@ -46,6 +49,7 @@ class Forecaster:
         last = float(df["close"].iloc[-1])
         out.attrs = {
             "model": "Quantile MLP" if MODEL == "mlp" else "Quantile forest",
+            "p_up": p_up,
             "symbol": symbol, "data_source": source, "last_price": last,
             "last_timestamp": df.index[-1], "lcl": float(lcl[-1]), "ucl": float(ucl[-1]),   # at the last candle
             "down_pct": (lcl[-1] / last - 1.0) * 100.0, "up_pct": (ucl[-1] / last - 1.0) * 100.0,

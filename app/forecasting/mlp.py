@@ -9,7 +9,7 @@ import numpy as np
 
 from app import progress
 from app.forecasting.qrf import (COVERAGE, HEAT_LEVELS, HORIZON, SEQ_LEN,
-                                 STRIDE, ControlLimitModel)
+                                 STRIDE, UP_STEPS, ControlLimitModel)
 
 HIDDEN = 64
 BATCH = 256
@@ -19,9 +19,9 @@ LEARNING_RATE = 1e-3
 WEIGHT_DECAY = 1e-4
 VALIDATION_SHARE = 0.15
 
-_coverages = [COVERAGE] + [level / 100 for level in HEAT_LEVELS]
-LEVELS = np.array(sorted([(1 - c) / 2 for c in _coverages]
-                         + [(1 + c) / 2 for c in _coverages]), dtype=np.float32)
+_coverages = [COVERAGE] + [level / 100 for level in HEAT_LEVELS] + [0.0]   # 0.0 = median
+LEVELS = np.unique(np.array([(1 - c) / 2 for c in _coverages]
+                            + [(1 + c) / 2 for c in _coverages], dtype=np.float32))
 Q = len(LEVELS)
 SCALE = np.sqrt(np.arange(1, HORIZON + 1)).astype(np.float32)   # spread grows with time
 
@@ -114,6 +114,13 @@ class MLPModel(ControlLimitModel):
                 if waited >= PATIENCE:
                     break
         return best, mean, std
+
+    def up_probability(self, fitted, t):
+        """Read P(change > 0) from the predicted quantiles (limited to 2.5% - 97.5%)."""
+        params, mean, std = fitted
+        x = np.clip((self.X[t] - mean) / std, -5, 5).astype(np.float32)
+        q = _forward(params, x[None, :])[0][0]
+        return np.array([1 - np.interp(0.0, q[step], LEVELS) for step in UP_STEPS])
 
     def limits(self, fitted, t, weights=None, coverage=COVERAGE):
         """(LCL, UCL) price arrays, one value for each of the 200 candles after t."""

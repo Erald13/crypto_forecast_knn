@@ -6,15 +6,17 @@ values in .attrs. There is no median or other central forecast.
 """
 import pandas as pd
 
+from app import progress
 from app.data.cleaner import clean_ohlcv
 from app.forecasting.qrf import HORIZON, ControlLimitModel, add_rsi, evaluate
 
 MIN_ROWS = 20000                 # about 208 days of 15m candles
-CHART_HISTORY_BARS = 1000
+CHART_HISTORY_BARS = 1500
 
 
 class Forecaster:
     def forecast(self, history, symbol="ASSET"):
+        progress.report("preparing data")
         df = add_rsi(clean_ohlcv(history))
         n = len(df)
         if n < MIN_ROWS:
@@ -22,6 +24,7 @@ class Forecaster:
                              "Choose an earlier 'From' date.")
         model = ControlLimitModel(df)
         metrics = evaluate(model, int(n * 0.70))
+        progress.stage = "final model"
         lcl, ucl = model.limits(model.fit(n - 1), n - 1)
 
         times = pd.date_range(df.index[-1], periods=HORIZON + 1, freq="15min")[1:]

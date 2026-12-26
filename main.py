@@ -30,7 +30,7 @@ from kivy.uix.scrollview import ScrollView
 # shown on screen by ImportErrorApp instead of closing the app silently.
 _IMPORT_ERROR = None
 try:
-    from app import config
+    from app import config, progress
     from app.data import storage
     from app.data.fetcher import (
         InputError,
@@ -209,6 +209,7 @@ class CryptoForecastApp(App):
             Window.clearcolor = config.BG_COLOR
             Window.softinput_mode = "below_target"
             Window.bind(on_keyboard=self._on_keyboard)
+            progress.set_listener(self._on_progress)
             self._bootstrap()
         except Exception:
             self._show_fatal("startup", traceback.format_exc())
@@ -405,6 +406,7 @@ class CryptoForecastApp(App):
         forecasts, failures = {}, {}
         try:
             for symbol in request["symbols"]:
+                progress.prefix = symbol
                 try:
                     history = load_history(symbol, start=request["start"],
                                            end=request["end"])
@@ -421,6 +423,13 @@ class CryptoForecastApp(App):
             log_error("refresh-worker", tb)
             Clock.schedule_once(
                 lambda _dt: self._on_refresh_done({}, {"worker": tb}), 0)
+
+    def _on_progress(self, text):
+        """Called from the worker thread; the label is updated on the UI thread."""
+        def show(_dt):
+            if self._busy:
+                self.dashboard.show_message(text)
+        Clock.schedule_once(show, 0)
 
     def _on_refresh_done(self, forecasts, failures):
         """Runs on the UI thread."""
@@ -470,6 +479,7 @@ class CryptoForecastApp(App):
         failures, done = {}, []
         forecasts = {s: f for s, f in self._forecasts.items() if s in request["symbols"]}
         for symbol in request["symbols"]:
+            progress.prefix = symbol
             try:
                 if action == "train":
                     history = self._histories.get(symbol)

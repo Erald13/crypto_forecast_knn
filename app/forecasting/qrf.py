@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
+from app import progress
+
 SEQ_LEN, HORIZON, RSI_PERIOD = 500, 200, 14
 COVERAGE = 0.95                  # chance that the price at a given candle is inside (target)
 N_TREES, MAX_DEPTH, MIN_LEAF = 60, 6, 200
@@ -51,7 +53,8 @@ class QuantileForest:
         Z = (Y - Y.mean(axis=0)) / (Y.std(axis=0) + 1e-8)
         n, block = len(X), min(HORIZON // STRIDE, len(X))
         self.trees = []
-        for _ in range(N_TREES):
+        for number in range(1, N_TREES + 1):
+            progress.report(f"{progress.stage} tree {number}/{N_TREES}")
             # Block bootstrap: overlapping futures stay together
             starts = rng.integers(0, n - block + 1, size=n // block + 1)
             rows = (starts[:, None] + np.arange(block)).ravel()[:n]
@@ -129,27 +132,32 @@ class ControlLimitModel:
         rows = np.arange(SEQ_LEN - 1, end - HORIZON + 1, STRIDE)
         paths = self.paths[rows]
         forest = QuantileForest(self.X[rows], paths[:, SPLIT_STEPS])
-        forest.order = np.argsort(paths, axis=0)          # sorted once, reused per query
-        forest.sorted = np.take_along_axis(paths, forest.order, axis=0)
+        by_step = np.ascontiguousarray(paths.T)          # one row per future candle
+        forest.order = np.argsort(by_step, axis=1)
+        forest.sorted = np.take_along_axis(by_step, forest.order, axis=1)
         return forest
 
     def limits(self, forest, t, weights=None):
         """(LCL, UCL) price arrays, one value for each of the 200 candles after t."""
         w = forest.weights(self.X[t]) if weights is None else weights
-        total = np.cumsum(w[forest.order], axis=0)
+        total = np.cumsum(w[forest.order], axis=1)
+        steps = np.arange(HORIZON)
         tail = (1 - COVERAGE) / 2
         bands = []
         for q in (tail, 1 - tail):
-            i = np.minimum((total < q * total[-1]).sum(axis=0), len(w) - 1)
-            bands.append(forest.sorted[i, np.arange(HORIZON)])
+            i = np.minimum((total < q * total[:, -1:]).sum(axis=1), len(w) - 1)
+            bands.append(forest.sorted[steps, i])
         return tuple(self.close[t] * np.exp(np.array(bands, dtype=float) * self.vol[t]))
 
 
 def evaluate(model, test_start):
     """Share of tested closes inside the limits, on non-overlapping paths."""
+    progress.stage = "test model"
     forest = model.fit(test_start)
     inside = []
-    for t in range(test_start, len(model.close) - HORIZON, HORIZON):
+    starts = range(test_start, len(model.close) - HORIZON, HORIZON)
+    for number, t in enumerate(starts, 1):
+        progress.report(f"backtest {number}/{len(starts)}")
         path = model.close[t + 1:t + HORIZON + 1]
         lcl, ucl = model.limits(forest, t)
         inside.append(np.mean((path >= lcl) & (path <= ucl)))

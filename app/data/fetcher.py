@@ -45,6 +45,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import requests
 
+from app import progress
 from app.data.cleaner import clean_ohlcv
 
 logger = logging.getLogger(__name__)
@@ -194,9 +195,10 @@ def load_history(symbol, start=None, end=None, use_cache=True, session=None, now
 
     # 1) Monthly files for every complete month in the range.
     monthly = []
-    for year, month in _months(first_day, last_day):
-        if (year, month) >= (today.year, today.month):
-            break                                # no monthly file for the current month
+    months = [m for m in _months(first_day, last_day)
+              if m < (today.year, today.month)]  # no monthly file for the current month
+    for done, (year, month) in enumerate(months, 1):
+        progress.report(f"fetching month {done}/{len(months)} ({year}-{month:02d})")
         rows = _month_rows(session, symbol, year, month, today, use_cache)
         if rows:
             monthly += rows
@@ -206,6 +208,7 @@ def load_history(symbol, start=None, end=None, use_cache=True, session=None, now
     source = "binance-vision"
     tail = []
     if gap_start + BAR_MS <= min(end_ms, now_ms):
+        progress.report("fetching recent candles")
         tail, tail_source = _tail_rows(session, symbol, gap_start, end_ms, now_ms,
                                        use_cache, anchor_rows=monthly)
         if tail_source == "stale-cache":
@@ -440,6 +443,7 @@ def _fetch_klines(session, symbol, from_ms, until_ms, now_ms):
                 if resp.status_code != 200:
                     raise RuntimeError(f"{host} answered HTTP {resp.status_code}")
                 page = resp.json()
+                progress.report(f"recent candles: {len(rows) + len(page):,}")
                 for k in page:
                     open_ms, close_ms = int(k[0]), int(k[6])
                     if close_ms < now_ms:        # skip the candle that is still forming
